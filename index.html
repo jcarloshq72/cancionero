@@ -352,7 +352,10 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .seg{display:inline-block;vertical-align:bottom;white-space:pre}
 .ac{
   display:block;line-height:1.15;min-height:1.15em;color:var(--acento);
-  font-family:var(--mono);font-weight:600;font-size:.78em;
+  /* Como en el Word: la MISMA fuente de la letra, en NEGRITA de verdad y casi
+     del mismo tamano. Nada de monoespaciada ni de letra pequena -- el usuario
+     ya le dio la forma correcta en su documento (§9.32). */
+  font-family:inherit;font-weight:700;font-size:.88em;
   /* El acorde NO ensancha la caja de su silaba: se apoya encima, como en el
      documento, y la letra fluye igual que un parrafo normal. Sin esto, una
      palabra mas estrecha que su acorde se estiraba y abria un hueco en mitad
@@ -1089,11 +1092,17 @@ const nuevoId = () => (crypto.randomUUID ? crypto.randomUUID()
 const _RAIZ = '(?:[A-G]|[Dd]o|[Rr]e|[Mm]i|[Ff]a|[Ss]ol|[Ll]a|[Ss]i)';
 const _ALT = '(?:[#b♯♭])?';
 const _ATOMO = '(?:maj|Maj|MAJ|min|dim|aug|sus|add|alt|no|m|M|°|ø|\\+|\\-|\\d+|#\\d+|b\\d+|\\(|\\))';
+// La PRIMA del usuario: "C'", "Am'". Es una guia suya, no una calidad del
+// acorde, asi que viaja pegada y no se interpreta. Word autocorrige la comilla
+// recta a la tipografica, y hay quien teclea el acento agudo: valen las tres.
+const _PRIMA = "(?:['’´]{1,2})?";
+const _PRIMA_CAP = "['’´]{0,2}";
 
 // Anclada a proposito: el token entero tiene que ser raiz + alteracion +
 // sufijos conocidos. Por eso "Casa", "Amor", "Dime" o "Solo" empiezan por
 // una nota valida pero no cuelan como acordes.
-const ACORDE_RE = new RegExp('^' + _RAIZ + _ALT + '(?:' + _ATOMO + ')*(?:/' + _RAIZ + _ALT + ')?$');
+const ACORDE_RE = new RegExp('^' + _RAIZ + _ALT + '(?:' + _ATOMO + ')*' + _PRIMA
+  + '(?:/' + _RAIZ + _ALT + ')?' + _PRIMA + '$');
 
 // Raices latinas que ademas son palabras corrientes: una linea formada solo
 // por estas es ambigua ("la la la" es letra, no acordes).
@@ -1123,17 +1132,17 @@ const CORCHETES_RE = () => /\[([^\[\]]+)\]/g;
 // siempre va detras de un numero** ("C7b5", "C7#9", "Cm7b5"), mientras que la
 // de la raiz escrita fuera de sitio va pegada a la calidad ("Fm#", "Fm#7").
 const _ALT_FUERA_DE_SITIO = new RegExp(
-  '^(' + _RAIZ + ')((?:' + _ATOMO + ')*)([#b\u266f\u266d])((?:' + _ATOMO + ')*)$');
+  '^(' + _RAIZ + ')((?:' + _ATOMO + ')*)([#b\u266f\u266d])((?:' + _ATOMO + ')*)(' + _PRIMA_CAP + ')$');
 
 function acordeSuelto(tok) {
   if (!tok) return tok;
   const m = _ALT_FUERA_DE_SITIO.exec(tok);
   if (!m) return tok;
-  const raiz = m[1], medio = m[2], alt = m[3], cola = m[4];
+  const raiz = m[1], medio = m[2], alt = m[3], cola = m[4], prima = m[5];
   // Un numero entre la raiz y la alteracion significa que la alteracion es
   // DEL GRADO: "C7b5", "C7#9", "Cm7b5". Eso se respeta tal cual.
   if (/\d/.test(medio) && ACORDE_RE.test(tok)) return tok;
-  const puesto = raiz + alt + medio + cola;
+  const puesto = raiz + alt + medio + cola + prima;
   return ACORDE_RE.test(puesto) ? puesto : tok;
 }
 
@@ -1194,6 +1203,7 @@ function esLineaDeAcordes(linea) {
   // Un encadenado es ambiguo solo si lo son TODAS sus partes: "mi-do" sigue
   // siendo dudoso, "B7-Em" no.
   const dudoso = (t) => {
+    t = t.replace(/['’´]+$/, '');
     const partes = partesEncadenadas(t);
     return partes ? partes.every((p) => AMBIGUOS.has(p.toLowerCase()))
                   : AMBIGUOS.has(t.toLowerCase());
@@ -1627,7 +1637,8 @@ const GRADO = {C:0, D:2, E:4, F:5, G:7, A:9, B:11, Do:0, Re:2, Mi:4, Fa:5, Sol:7
 // raices latinas van antes que [A-G] porque son mas largas y deben ganar.
 // La cola esta acotada a sufijos de acorde igual que ACORDE_RE: sin eso una
 // marca como "Bis" se leeria como el acorde Si y se transportaria.
-const RE_NOTA = new RegExp('^(Sol|Do|Re|Mi|Fa|La|Si|[A-G])([#b♯♭]?)((?:' + _ATOMO + ')*)$');
+const RE_NOTA = new RegExp('^(Sol|Do|Re|Mi|Fa|La|Si|[A-G])([#b♯♭]?)((?:'
+  + _ATOMO + ')*' + _PRIMA + ')$');
 
 // Tonos mayores que por convencion se escriben con bemoles.
 const CON_BEMOLES = new Set([1, 3, 5, 8, 10]);
