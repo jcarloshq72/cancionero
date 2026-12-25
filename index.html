@@ -277,6 +277,17 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 #vacio{padding:26px 16px;color:var(--lista-suave);text-align:center;line-height:1.7;font-size:13px}
 
 #vista{flex:1;overflow-y:auto;padding-bottom:60vh}
+/* En movil y tablet el dedo mueve la hoja en las cuatro direcciones (vertical
+   aqui, horizontal en la hoja Original, que es la que puede ser mas ancha que
+   la pantalla) y el PELLIZCO lo gestionamos nosotros: cambia el cuerpo de
+   letra en vez de hacer zoom de la pagina. `pan-x pan-y` deja los dos
+   desplazamientos nativos y nos cede el pellizco.
+   VA DESPUES de la regla base: misma especificidad, manda el orden (§9.19).
+   Y acotado a <=1049 px, o en un portatil tactil el navegador perderia el
+   zoom sin que nadie se lo devolviera: el gesto solo esta atado ahi. */
+@media (max-width:1049px){
+  #vista{touch-action:pan-x pan-y}
+}
 #nada{
   height:100%;display:flex;align-items:center;justify-content:center;
   color:var(--suave);text-align:center;padding:24px;
@@ -464,19 +475,34 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 #lienzo{display:flex;align-items:flex-start}
 #principal{flex:1 1 auto;min-width:0}
 
-/* Debajo de 1500 px no aparece NUNCA: en movil o tablet seria apinar. */
+/* Quien decide si cabe una segunda cancion es `cabenDos()`, en el script, y
+   no una media query: el hueco real depende tambien del ancho de la lista,
+   que el usuario arrastra (§9.20). La clase `hay` solo se pone cuando cabe,
+   asi que aqui no hace falta condicion. */
 #siguiente{display:none}
-@media (min-width:1500px){
-  /* Se ve ENTERA y al mismo tamano que la de la izquierda: es una segunda
-     cancion de verdad, no una previsualizacion. */
-  #siguiente.hay{
-    display:block;flex:1 1 46%;min-width:0;align-self:stretch;
-    border-left:1px solid var(--borde);padding:20px 20px;
-    font-size:var(--tam);
-  }
-  .prox-cifrado.cols-2{column-count:2;column-gap:22px}
-  .prox-fuente.cols-2{column-count:2;column-gap:22px;column-rule:1px solid var(--borde)}
-  /* En concentracion tambien se ven las dos: fue peticion expresa. */
+/* Se ve ENTERA y al mismo tamano que la de la izquierda: es una segunda
+   cancion de verdad, no una previsualizacion. */
+#siguiente.hay{
+  display:block;flex:1 1 46%;min-width:0;align-self:stretch;
+  border-left:1px solid var(--borde);padding:20px 20px;
+  font-size:var(--tam);
+}
+.prox-cifrado.cols-2{column-count:2;column-gap:22px}
+.prox-fuente.cols-2{column-count:2;column-gap:22px;column-rule:1px solid var(--borde)}
+/* En concentracion tambien se ven las dos: fue peticion expresa. */
+
+/* En tablet apaisada caben dos canciones, pero no cuatro columnas: a ~350 px
+   por cancion, repartirla en dos dejaria renglones de 170 px. La de al lado
+   va a una sola. VA DESPUES de las reglas de arriba, que tienen la misma
+   especificidad (§9.19). */
+@media (max-width:1049px){
+  /* Reparto FIJO, y a proposito desigual: la que se toca se lleva dos
+     tercios y la siguiente es una ojeada. Sin el `flex:1 1 0` el reparto lo
+     decidia el ancho del contenido (`flex-basis:auto`) y salia distinto en
+     cada cancion. */
+  #principal{flex:1 1 0}
+  #siguiente.hay{flex:0 0 34%;padding:14px 14px}
+  .prox-cifrado.cols-2,.prox-fuente.cols-2{column-count:1;column-rule:none}
 }
 #siguiente h4{
   margin:0 0 14px;font-size:17px;font-weight:700;color:var(--texto);
@@ -779,6 +805,11 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
   /* Dos columnas de cifrado en una pantalla estrecha no se leen: se fuerza
      una sola sin tocar lo que la cancion tiene guardado. */
   #cifrado.cols-2{column-count:1;column-rule:0}
+  /* Y la hoja Original igual. Faltaba: la regla de §5.7 estaba puesta solo
+     en #cifrado, asi que en un movil una cancion a dos columnas se ensenaba
+     a dos -- ilegibles -- y encima `overflow-x:visible` las dejaba SIN
+     poder desplazar de lado: el texto que se salia era inalcanzable. */
+  #fuente.cols-2{column-count:1;column-rule:none;overflow-x:auto}
   #controles{gap:5px}
   #controles .btn,#tono-ctrl button,#acciones .btn{padding:5px 8px;font-size:12px}
   /* El tono se pulsa con la guitarra colgada y sin mirar: 21x28 se quedaba
@@ -2786,12 +2817,30 @@ function pintarNavegacion() {
   $('#posicion').textContent = (i + 1) + ' de ' + lista.length;
 }
 
-// La cancion siguiente, al lado. Solo cuando hay sitio de sobra: el CSS la
-// esconde por debajo de 1500 px, para no apinar nada en movil ni tablet.
+// Cabe otra cancion al lado? Se mide el HUECO REAL (#vista), no el ancho de
+// la ventana: la lista es de ancho variable (§9.20), asi que la misma tablet
+// tiene sitio o no segun como la haya dejado el usuario.
+//
+// De 1500 px para arriba se mantiene lo de siempre y sin medir, que es lo que
+// el usuario pidio en su dia. Lo nuevo es la TABLET APAISADA: ahi se ensena
+// la segunda solo si de verdad entra ("si puede entrar otra cancion
+// agregalo"). En vertical no: dos canciones en una tablet de pie es apinar,
+// y eso ya lo dejo dicho.
+const SITIO_DOS = 700;
+
+function cabenDos() {
+  if (innerWidth >= 1500) return true;
+  const tabletApaisada = innerWidth >= 761 && innerWidth <= 1049
+    && innerWidth > innerHeight;
+  return tabletApaisada && $('#vista').clientWidth >= SITIO_DOS;
+}
+
+// La cancion siguiente, al lado. Solo cuando hay sitio: lo decide cabenDos().
 function pintarSiguiente() {
   const caja = $('#siguiente');
   caja.textContent = '';
   caja.classList.remove('hay');
+  if (!cabenDos()) return;
 
   const lista = filtradas();
   const i = indiceActual(lista);
@@ -2942,6 +2991,9 @@ function ponerVelocidad(v) {
 function ponerAnchoLista(px) {
   pref.lista = entre(Math.round(px), LISTA_MIN, LISTA_MAX, LISTA_POR_DEFECTO);
   document.documentElement.style.setProperty('--lista-ancho', pref.lista + 'px');
+  // El hueco que queda a la derecha acaba de cambiar, y con el si cabe o no
+  // la segunda cancion.
+  if (actual) pintarSiguiente();
 }
 
 (() => {
@@ -3056,6 +3108,9 @@ addEventListener('resize', () => {
   clearTimeout(esperaAjuste);
   esperaAjuste = setTimeout(() => {
     if (innerWidth <= 760) document.documentElement.style.setProperty('--tam', pref.tam + 'px');
+    // Girar la tablet cambia si cabe la segunda cancion, y `resize` es
+    // tambien el evento que llega al girar.
+    if (actual) pintarSiguiente();
     ajustarAPantalla();
   }, 180);
 });
@@ -4009,7 +4064,9 @@ $('#buscar').oninput = () => {
   // El orden de las flechas lo manda la lista filtrada (§9.17), asi que al
   // cambiar el filtro hay que rehacerlas: buscando algo que dejaba una sola
   // coincidencia se ocultaban, y al borrar la busqueda no volvian.
-  if (actual) pintarNavegacion();
+  // El orden y la cuenta acaban de cambiar: la de al lado puede ser otra, o
+  // no haberla ya (una sola coincidencia).
+  if (actual) { pintarNavegacion(); pintarSiguiente(); }
   // Buscar con una cancion abierta no servia de nada en movil: la lista
   // estaba tapada y no se veian las coincidencias.
   if (esMovil.matches) app.classList.toggle('con-lista', !!$('#buscar').value.trim());
@@ -4508,6 +4565,104 @@ document.onkeydown = (e) => {
   else if (e.key === 'ArrowLeft' && actual) { e.preventDefault(); saltar(-1); }
   else if (e.key === 'ArrowRight' && actual) { e.preventDefault(); saltar(1); }
 };
+
+/* --- Gestos con el dedo: movil y tablet --------------------------------
+   Tres cosas que el usuario pidio juntas: mover la hoja en las cuatro
+   direcciones, agrandar o achicar con dos dedos, y pasar de cancion
+   deslizando.
+
+   MOVER no necesita una linea de codigo: #vista ya se desplaza en vertical y
+   la hoja Original en horizontal (`overflow-x:auto`). Lo unico que hacia
+   falta es el `touch-action:pan-x pan-y` del CSS, que conserva los dos
+   desplazamientos nativos y a la vez nos cede el pellizco.
+
+   EL PELLIZCO cambia el cuerpo de letra, no hace zoom de la pagina. Es lo
+   que quiere quien esta tocando: el texto se reajusta al ancho en vez de
+   obligar a pasear la hoja de lado. Y sale gratis -- `--tam` es una variable
+   CSS y los empujones de separarAcordes van en `em` (§5.3), asi que no hay
+   que repintar ni un acorde. Se guarda en pref.tam, como A+/A-.
+
+   EL DESLIZAMIENTO pasa de cancion SOLO si a la hoja no le queda nada que
+   desplazar hacia ese lado. En Original una hoja mas ancha que la pantalla
+   se pasea con el dedo, y quedarnos ese gesto la dejaria inalcanzable. */
+(() => {
+  const vista = $('#vista');
+  // Movil y tablet. El corte es el mismo que el del CSS: si se cambia uno,
+  // cambiar el otro, o el gesto quedaria atado donde el navegador conserva
+  // su propio zoom.
+  const tactil = () => innerWidth <= 1049;
+  // Cual es el elemento que DE VERDAD se desplaza de lado. No siempre es la
+  // hoja: a dos columnas lleva `overflow-x:visible`, se sale por los lados y
+  // quien se desplaza es #vista. Yendo siempre a la hoja, su scrollLeft se
+  // quedaba clavado en 0 y el gesto de pasar de cancion no llegaba nunca.
+  const lateral = () => {
+    const h = app.classList.contains('fuente') ? $('#fuente') : $('#cifrado');
+    const puede = (el) => el && getComputedStyle(el).overflowX !== 'visible'
+      && el.scrollWidth - el.clientWidth > 1;
+    if (puede(h)) return h;
+    if (puede(vista)) return vista;
+    return null;
+  };
+  const separacion = (t) => Math.hypot(
+    t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+
+  let x0 = 0; let y0 = 0; let t0 = 0; let unDedo = false;
+  let d0 = 0; let tam0 = 0; let pellizco = false;
+
+  vista.addEventListener('touchstart', (e) => {
+    if (!tactil() || !actual) return;
+    if (e.touches.length === 2) {
+      pellizco = true; unDedo = false;
+      d0 = separacion(e.touches); tam0 = pref.tam;
+    } else if (e.touches.length === 1 && !pellizco) {
+      unDedo = true;
+      x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now();
+    }
+  }, { passive: true });
+
+  // passive:false SOLO por el preventDefault del pellizco. Con un dedo se
+  // sale en la primera linea, asi que el desplazamiento normal no se toca.
+  vista.addEventListener('touchmove', (e) => {
+    if (!pellizco || e.touches.length !== 2) return;
+    const razon = separacion(e.touches) / (d0 || 1);
+    const nuevo = entre(Math.round(tam0 * razon), 12, 40, tam0);
+    if (nuevo !== pref.tam) {
+      pref.tam = nuevo;
+      document.documentElement.style.setProperty('--tam', nuevo + 'px');
+    }
+    e.preventDefault();
+  }, { passive: false });
+
+  vista.addEventListener('touchend', (e) => {
+    if (pellizco) {
+      // Se levanta un dedo antes que el otro: hasta que no quede ninguno,
+      // esto sigue siendo un pellizco y no el final de un deslizamiento.
+      if (!e.touches.length) { pellizco = false; guardar1('tam', pref.tam); }
+      return;
+    }
+    if (!unDedo || e.touches.length) return;
+    unDedo = false;
+    if (!tactil() || !actual) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - x0;
+    const dy = t.clientY - y0;
+    // Claramente horizontal, largo y rapido. Lo demas es desplazar la hoja.
+    if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.8) return;
+    if (Date.now() - t0 > 600) return;
+    // Si hay algo que pasear de lado, el gesto es suyo hasta llegar al
+    // borde. Es el unico reparto que no le quita al usuario ninguna de las
+    // dos cosas que pidio.
+    const p = lateral();
+    if (p) {
+      const resto = p.scrollWidth - p.clientWidth;
+      if (dx < 0 && p.scrollLeft < resto - 1) return;
+      if (dx > 0 && p.scrollLeft > 1) return;
+    }
+    saltar(dx < 0 ? 1 : -1);
+  }, { passive: true });
+
+  vista.addEventListener('touchcancel', () => { pellizco = false; unDedo = false; });
+})();
 
 ponerVelocidad(pref.vel);
 $('#lista').innerHTML = '<div id="vacio">Cargando tu repertorio...</div>';
