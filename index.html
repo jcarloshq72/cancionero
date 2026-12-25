@@ -120,6 +120,46 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
      un solo id ganaba por orden de aparicion. */
   #cabecera #controles{flex-wrap:nowrap}
 }
+/* La lupa solo existe en la banda de tablet. DOS ids porque
+   `#cabecera .icono` (id + clase) le gana a un `#btn-buscar` a secas; y
+   ANTES de la media query, porque a igual especificidad manda el orden y
+   puesta despues apagaba la de la tablet. Las dos caras de la trampa de
+   §9.19, y las dos se cobraron una pasada. */
+#cabecera #btn-buscar{display:none}
+
+/* --- TABLET (761-1049): una sola fila, pase lo que pase ------------------
+   El usuario lo pidio igual que ya habia pedido para el escritorio:
+   "en caso de la tablet que sea solo 1 fila de herramientas, el buscar
+   cancion conviertelo en un boton con lupa, los demas botones compacta".
+
+   Ahi no caben a la vez el campo de busqueda y la fila de tocar, asi que el
+   campo se pliega a un boton de lupa y se despliega al pulsarlo. Mientras
+   esta desplegado se van los controles de la cancion: se esta eligiendo que
+   tocar, no tocando. Es la misma idea de §9.21 en movil.
+
+   Y todo lo demas se aprieta. Medido en el peor caso (761 px): la fila entera
+   pide ~746 px, asi que entra. Si algun aparato se quedara corto, #acciones
+   se desplaza por dentro en vez de partir la barra en dos. */
+@media (min-width:761px) and (max-width:1049px){
+  #cabecera{flex-wrap:nowrap;gap:5px;padding-left:8px;padding-right:8px}
+  #cabecera #controles{flex-wrap:nowrap;gap:5px;min-width:0}
+  #buscar{display:none}
+  #cabecera #btn-buscar{display:inline-flex}
+  #app.buscando #buscar{display:block;flex:1 1 140px;min-width:90px;font-size:14px;padding:7px 10px}
+  #app.viendo.buscando #controles{display:none}
+
+  #cabecera .icono{width:34px;height:34px;font-size:15px}
+  #cabecera #btn-nueva{padding:7px 10px;font-size:0}
+  #cabecera #btn-nueva::before{content:attr(data-corto);font-size:15px}
+  #posicion{font-size:11px}
+  #acciones{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  #acciones::-webkit-scrollbar{display:none}
+  #acciones .btn{padding:5px 7px}
+  #acciones .btn::before{font-size:11px}
+  #controles #btn-scroll{width:30px;height:28px}
+  #vel-ctrl button,#tono-ctrl button,#capo-ctrl button{min-width:26px;height:28px;font-size:13px}
+}
+
 /* Entre 1050 y 1500 la fila solo cabe apretando: fuera la marca y la lista de
    acordes, y las acciones se quedan con su etiqueta corta. Por encima de
    1500 se ve todo con letra entera. */
@@ -812,6 +852,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
   <header id="cabecera">
     <button class="icono" id="btn-lista" title="Ver la lista de canciones" aria-label="Ver la lista de canciones">&#9776;</button>
     <span id="marca">Cancionero</span>
+    <button class="icono" id="btn-buscar" title="Buscar cancion" aria-label="Buscar cancion">&#9906;</button>
     <input id="buscar" type="search" placeholder="Buscar cancion, artista o letra..." autocomplete="off" aria-label="Buscar">
     <div id="controles">
       <!-- Renglon de la cancion: solo aparece con una abierta. Las acciones
@@ -3958,6 +3999,27 @@ $('#buscar').onkeydown = (e) => {
     const halladas = filtradas();
     if (halladas.length) { e.preventDefault(); abrir(halladas[0].id); }
   }
+  if (e.key === 'Escape') {
+    $('#buscar').value = '';
+    $('#buscar').oninput();
+    app.classList.remove('buscando');
+    $('#buscar').blur();
+  }
+};
+
+// La lupa: en tablet el campo de busqueda esta plegado y esto lo despliega.
+// Se cierra con Escape, pulsandola otra vez, o al salir del campo si esta
+// vacio -- si hay texto escrito se queda, o al ir a pulsar un resultado se
+// cerraria la busqueda en la cara del usuario.
+function alternarBuscador() {
+  const puesto = app.classList.toggle('buscando');
+  if (puesto) $('#buscar').focus();
+  else { $('#buscar').value = ''; $('#buscar').oninput(); }
+  ajustarAPantalla();
+}
+$('#btn-buscar').onclick = alternarBuscador;
+$('#buscar').onblur = () => {
+  if (!$('#buscar').value.trim()) app.classList.remove('buscando');
 };
 
 // En escritorio la lista y la cancion conviven, asi que el menu la esconde.
