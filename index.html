@@ -1040,20 +1040,29 @@ const ETIQUETA_MAX = 18;
 
 const CORCHETES_RE = () => /\[([^\[\]]+)\]/g;
 
-// Hay quien escribe la alteracion DETRAS de la calidad: "Fm#" por "F#m",
-// "Lam#" por "La#m". Aparece en los documentos del usuario y hay que
-// reconocerlo: sin esto la linea entera deja de ser de acordes, no se
-// empareja con la letra de debajo y se pinta como texto corrido.
+// Hay quien escribe la alteracion FUERA DE SITIO, detras de la calidad o del
+// grado: "Fm#" por "F#m", "Lam#" por "La#m", "Fm#7" o "Fm7#" por "F#m7".
+// Aparece en los documentos del usuario y hay que reconocerlo: sin esto la
+// linea entera deja de ser de acordes, no se empareja con la letra de debajo
+// y se pinta como texto corrido.
 //
-// Solo el SOSTENIDO. Un bemol colgando es ambiguo -- "C7b" se leeria como un
-// "Cb7" que nadie quiso escribir -- mientras que una almohadilla suelta al
-// final no puede ser otra cosa que la alteracion de la raiz.
-const _ALT_COLGANDO = new RegExp('^(' + _RAIZ + ')((?:' + _ATOMO + ')+)([#\u266f])$');
+// Vale para sostenidos y bemoles y en cualquier posicion. Lo que separa el
+// caso del usuario de un acorde de verdad es que **la alteracion de un GRADO
+// siempre va detras de un numero** ("C7b5", "C7#9", "Cm7b5"), mientras que la
+// de la raiz escrita fuera de sitio va pegada a la calidad ("Fm#", "Fm#7").
+const _ALT_FUERA_DE_SITIO = new RegExp(
+  '^(' + _RAIZ + ')((?:' + _ATOMO + ')*)([#b\u266f\u266d])((?:' + _ATOMO + ')*)$');
 
 function acordeOrdenado(tok) {
-  const m = _ALT_COLGANDO.exec(tok || '');
-  if (!m || /[#b\u266f\u266d]/.test(m[2])) return tok;   // ya traia alteracion
-  return m[1] + m[3] + m[2];
+  if (!tok) return tok;
+  const m = _ALT_FUERA_DE_SITIO.exec(tok);
+  if (!m) return tok;
+  const raiz = m[1], medio = m[2], alt = m[3], cola = m[4];
+  // Un numero entre la raiz y la alteracion significa que la alteracion es
+  // DEL GRADO: "C7b5", "C7#9", "Cm7b5". Eso se respeta tal cual.
+  if (/\d/.test(medio) && ACORDE_RE.test(tok)) return tok;
+  const puesto = raiz + alt + medio + cola;
+  return ACORDE_RE.test(puesto) ? puesto : tok;
 }
 
 const esAcorde = (t) => !!t && (ACORDE_RE.test(t) || ACORDE_RE.test(acordeOrdenado(t)));
