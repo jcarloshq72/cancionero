@@ -22,7 +22,7 @@
  *   - Solo GET, y solo lo de arriba. Nada de interceptar las escrituras de
  *     Firestore: de su propio trabajo sin conexion se encarga el SDK.
  */
-const VERSION = '10af5fa18252';
+const VERSION = 'a06f35387a40';
 const CACHE = 'cancionero-' + VERSION;
 
 // Lo minimo para arrancar: la propia pagina y la configuracion del almacen.

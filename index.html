@@ -1058,6 +1058,26 @@ function acordeOrdenado(tok) {
 
 const esAcorde = (t) => !!t && (ACORDE_RE.test(t) || ACORDE_RE.test(acordeOrdenado(t)));
 
+// Deja el texto con los acordes BIEN ESCRITOS: "Fm#" pasa a "F#m".
+// Reordenar es una permutacion de los mismos caracteres, asi que el acorde
+// ocupa lo mismo y no se mueve ninguna columna. Y es idempotente: pasarlo dos
+// veces no cambia nada.
+function ordenarAcordes(texto) {
+  const lineas = (texto || '').split(/\r?\n/);
+  for (let i = 0; i < lineas.length; i++) {
+    // Solo en las lineas de acordes: en la letra no se toca una palabra.
+    if (!esLineaDeAcordes(quitarMarcas(lineas[i]))) continue;
+    lineas[i] = lineas[i].replace(/\S+/g, (tok) => {
+      // El acorde puede venir envuelto en marcas de negrita (§9.10).
+      let antes = '', despues = '', nucleo = tok;
+      if (nucleo.startsWith('**')) { antes = '**'; nucleo = nucleo.slice(2); }
+      if (nucleo.endsWith('**')) { despues = '**'; nucleo = nucleo.slice(0, -2); }
+      return antes + acordeOrdenado(nucleo) + despues;
+    });
+  }
+  return lineas.join('\n');
+}
+
 function expandirTabs(linea, ancho) {
   let salida = '';
   for (const ch of linea) {
@@ -2946,7 +2966,7 @@ async function leerDocx(archivo) {
     // Tres o mas saltos seguidos se quedan en dos: Word abusa de parrafos vacios.
     // Y los acordes pasan de la posicion VISUAL del Word a columnas de
     // caracteres, que es lo que cuenta el resto de la app.
-    contenido: realinearAcordes(crudo, fuenteDelDocumento(renglones)),
+    contenido: ordenarAcordes(realinearAcordes(crudo, fuenteDelDocumento(renglones))),
     columnas: columnasDelDocumento(xml),
     // Copia fiel para la vista Original: cada renglon con sus trozos, su
     // negrita y su color. No pasa por el parser ni se usa para nada mas.
@@ -3063,7 +3083,8 @@ async function leerPdf(archivo) {
   return {
     titulo: titulo || archivo.name.replace(/\.pdf$/i, ''),
     artista,
-    contenido: lineas.join('\n').replace(/^\n+|\n+$/g, '').replace(/\n{3,}/g, '\n\n'),
+    contenido: ordenarAcordes(
+      lineas.join('\n').replace(/^\n+|\n+$/g, '').replace(/\n{3,}/g, '\n\n')),
     columnas: 1,   // un PDF ya viene paginado; repartirlo otra vez confundiria
   };
 }
@@ -3284,8 +3305,16 @@ const cerrarCopia = () => $('#copia').classList.remove('abierto');
 // --- Recolocar los acordes del repertorio ya cargado -------------------
 async function realinearRepertorio() {
   if (!db) { avisoCopia('Sin almacenamiento no se puede.', true); return; }
-  const pendientes = canciones.filter((c) => (c.alineado || 0) < 2 && (c.contenido || '').trim());
-  if (!pendientes.length) { avisoCopia('Ya estaban todas recolocadas.'); return; }
+  // Ademas de las que falta convertir, las que ya estan al dia pero tienen
+  // algun "Fm#" por escribir bien. Reordenar no mide nada ni mueve columnas,
+  // asi que repasarlas es gratis y no las estropea.
+  const pendientes = canciones.filter((c) => {
+    const t = c.contenido || '';
+    if (!t.trim()) return false;
+    if ((c.alineado || 0) < 2) return true;
+    return ordenarAcordes(t) !== t;
+  });
+  if (!pendientes.length) { avisoCopia('Ya estaban todas al dia.'); return; }
   if (!confirm('Se van a recolocar los acordes de ' + pendientes.length
       + (pendientes.length === 1 ? ' cancion.' : ' canciones.')
       + '\n\nSi quieres poder volver atras, descarga antes la copia.\n\nContinuar?')) return;
@@ -3297,9 +3326,12 @@ async function realinearRepertorio() {
     try {
       // Sin convertir, la traduccion entera. Convertida con la regla vieja,
       // solo el retoque: su contenido ya esta en columnas y volver a medir
-      // anchos lo movería otra vez.
+      // anchos lo movería otra vez. Y al final, los acordes bien escritos.
+      let texto = c.contenido;
+      if (!c.alineado) texto = realinearAcordes(texto);
+      else if (c.alineado < 2) texto = imantarAcordes(texto);
       await guardarCancion(c.id, Object.assign({}, c, {
-        contenido: c.alineado ? imantarAcordes(c.contenido) : realinearAcordes(c.contenido),
+        contenido: ordenarAcordes(texto),
         alineado: 2,
       }));
       hechas++;
