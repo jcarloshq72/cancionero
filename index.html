@@ -1080,6 +1080,9 @@ const pref = {
   tam: entre(+leer1('tam', 18), 12, 40, 18),
   vel: entre(+leer1('vel', 16), VEL_MIN, VEL_MAX, 16),
   clasico: leer1('clasico', '0') === '1' ? 1 : 0,
+  // La vista Original es la que se abre por defecto: lo pidio el usuario.
+  // Por eso el valor que falta es 1 y no 0, al reves que el resto.
+  fuente: leer1('fuente', '1') === '1' ? 1 : 0,
   lista: entre(+leer1('lista', LISTA_POR_DEFECTO), LISTA_MIN, LISTA_MAX, LISTA_POR_DEFECTO),
 };
 document.documentElement.style.setProperty('--tam', pref.tam + 'px');
@@ -2540,13 +2543,40 @@ function pintarOriginal() {
   const recortados = quitarSangriaComun(textos);
   lineas.forEach((cs, i) => cs.splice(0, textos[i].length - recortados[i].length));
 
-  let grupo = null;
+  // Un TITULO dentro del documento -el de una segunda cancion, por ejemplo-
+  // no puede quedarse colgando al final de una columna. Se reconoce por el
+  // cuerpo de letra: bastante mayor que el DOMINANTE del documento (la moda,
+  // no el promedio: un titulo enorme desvirtuaria el promedio, igual que en
+  // el lector de PDF, §9.7).
+  const cuenta = new Map();
   for (const cs of lineas) {
-    if (!cs.length) grupo = null;
-    else if (!grupo) {
+    for (const c of cs) {
+      if (c.ch.trim() && c.s > 3 && c.s < 100) cuenta.set(c.s, (cuenta.get(c.s) || 0) + 1);
+    }
+  }
+  let base = 11;
+  let masVisto = 0;
+  for (const [tam, n] of cuenta) if (n > masVisto) { masVisto = n; base = tam; }
+  const esTitulo = (cs) => {
+    const ss = cs.filter((c) => c.ch.trim() && c.s > 3 && c.s < 100).map((c) => c.s);
+    // Corto: un parrafo largo en cuerpo grande no es un titulo, es la cancion.
+    return ss.length > 0 && ss.length <= 60 && Math.min(...ss) >= base * 1.25;
+  };
+
+  let grupo = null;
+  let pegar = 0;   // renglones que al titulo le quedan por arrastrar consigo
+  for (const cs of lineas) {
+    if (!cs.length) {
+      // El blanco cierra el bloque, salvo mientras el titulo arrastra.
+      if (!pegar) grupo = null;
+    } else if (!grupo) {
       grupo = document.createElement('div');
       grupo.className = 'orig-bloque';
       caja.appendChild(grupo);
+      // Un titulo viaja CON lo que viene detras o se queda solo al pie de la
+      // columna. Se le pegan unos pocos renglones: los justos para que el
+      // bloque se mueva entero sin arrastrar media cancion a la otra columna.
+      if (esTitulo(cs)) pegar = 6;
     }
     const fila = document.createElement('div');
     fila.className = 'orig-linea';
@@ -2568,13 +2598,21 @@ function pintarOriginal() {
       fila.appendChild(trozo);
       i = j;
     }
-    caja.appendChild(fila);
+    (grupo || caja).appendChild(fila);
+    if (pegar) pegar--;
   }
 }
 
 function alternarFuente() {
   if (!actual) return;
-  $('#btn-fuente').classList.toggle('activo', app.classList.toggle('fuente'));
+  // Se mira LO QUE SE VE, no la preferencia guardada. En una cancion sin
+  // `original` la vista esta apagada aunque la preferencia valga 1 (cae a la
+  // normal); yendo por la preferencia, el boton la habria puesto a 0 y no
+  // habria pasado nada en pantalla: un boton muerto.
+  pref.fuente = app.classList.contains('fuente') ? 0 : 1;
+  guardar1('fuente', pref.fuente);
+  if (pref.fuente) { pref.clasico = 0; guardar1('clasico', 0); aplicarVista(); }
+  aplicarFuente(true);
 }
 
 // --- Hoja clasica (el formato de lacuerda.net) -------------------------
@@ -2629,6 +2667,7 @@ function alternarClasico() {
   if (!actual) return;
   pref.clasico = pref.clasico ? 0 : 1;
   guardar1('clasico', pref.clasico);
+  if (pref.clasico) { pref.fuente = 0; guardar1('fuente', 0); aplicarFuente(); }
   aplicarVista();
 }
 
@@ -2637,15 +2676,27 @@ function salirDeFuente() {
   $('#btn-fuente').classList.remove('activo');
 }
 
+// La Original es la vista de por defecto, pero una cancion importada antes de
+// que se guardara el formato no tiene `original`: al abrirla se cae a la vista
+// normal EN SILENCIO, en vez de recibir al usuario con un aviso en cada
+// cancion vieja. Pulsando el boton a mano (`aMano`) si sale el aviso, que es
+// donde tiene sentido: ahi lo esta pidiendo.
+function aplicarFuente(aMano) {
+  const hay = !!actual && !!(actual.original && actual.original.length);
+  const puesta = !!actual && !!pref.fuente && (hay || !!aMano);
+  app.classList.toggle('fuente', puesta);
+  $('#btn-fuente').classList.toggle('activo', puesta);
+}
+
 function abrir(id) {
   const datos = canciones.find((c) => c.id === id);
   if (!datos) return;
   pararScroll();
-  salirDeFuente();
   semis = entre(+leer1('tono:' + id, 0), -11, 11, 0);   // cada cancion recuerda su tono
 
   $('#nada').hidden = true;
   refrescarAbierta(datos);
+  aplicarFuente();   // despues de refrescarAbierta: necesita `actual`
   $('#vista').scrollTop = 0;
   app.classList.add('viendo');
   app.classList.remove('con-lista');   // en movil, la cancion toma la pantalla
