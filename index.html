@@ -593,6 +593,40 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 #btn-borrado-ir[disabled]{opacity:.45;cursor:default}
 #btn-borrado-ir[disabled]:hover{border-color:var(--borde);color:var(--texto)}
 
+/* --- Transpositor suelto --- */
+#caja-trans{
+  background:var(--fondo);border:1px solid var(--borde);border-radius:12px;
+  width:min(680px,100%);max-height:min(88vh,100%);display:flex;flex-direction:column;
+  box-shadow:0 18px 50px rgba(0,0,0,.35);overflow:hidden;
+}
+#caja-trans header{display:flex;gap:8px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--borde)}
+#caja-trans header h2{margin:0;font-size:16px;flex:1;font-weight:600}
+#trans-cuerpo{padding:14px 16px 18px;display:flex;flex-direction:column;gap:10px;overflow-y:auto}
+#trans-cuerpo label{font-size:13px;color:var(--suave)}
+#f-trans{
+  min-height:7.5em;resize:vertical;padding:10px 12px;border-radius:8px;
+  background:var(--panel);border:1px solid var(--borde);color:var(--texto);
+  font:14px/1.55 var(--mono);white-space:pre;overflow-x:auto;
+}
+#f-trans:focus{outline:none;border-color:var(--acento)}
+#trans-mando{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#trans-ctrl{display:flex;border:1px solid var(--borde);border-radius:7px;overflow:hidden}
+#trans-ctrl button{padding:8px 13px;font-size:14px;background:var(--panel);color:var(--texto)}
+#trans-ctrl button:hover{background:var(--acento);color:var(--acento-txt)}
+#btn-trans-cero{font-family:var(--mono);font-weight:600;min-width:46px;font-variant-numeric:tabular-nums}
+#trans-paso{flex:1;font-size:13px;color:var(--suave)}
+#trans-salida{
+  margin:0;padding:12px;border:1px solid var(--borde);border-radius:8px;
+  background:var(--panel);font:14px/1.55 var(--mono);
+  white-space:pre;overflow-x:auto;min-height:3em;color:var(--texto);
+}
+/* Un renglon vacio separa estrofas y tiene que verse: un <div> sin nada
+   dentro mide cero. */
+#trans-salida div:empty{height:.75em}
+/* Mismo motivo que en la vista clasica: el peso cambiaria el ancho del
+   glifo y descuadraria las columnas. El acorde se distingue por color. */
+#trans-salida .acl{color:var(--acento)}
+
 /* --- Copia de seguridad --- */
 #caja-copia{
   background:var(--fondo);border:1px solid var(--borde);border-radius:12px;
@@ -819,6 +853,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
       <div id="lista-cabecera">
         <span>Canciones</span>
         <button id="btn-grupos" title="Crear, renombrar o borrar generos">Generos &#9881;</button>
+        <button id="btn-trans" title="Subir o bajar unos acordes sin guardarlos">Transponer &#9839;</button>
         <button id="btn-copia" title="Descargar o restaurar una copia del repertorio">Copia &#8645;</button>
       </div>
       <div id="lista"></div>
@@ -944,6 +979,29 @@ Escribe [Coro] o CORO para separar secciones."></textarea>
       <span id="estado-lote" role="status" aria-live="polite"></span>
       <button class="btn" id="btn-guardar-lote">Guardar</button>
     </footer>
+  </div>
+</div>
+
+<div id="transpositor" class="velo">
+  <div id="caja-trans">
+    <header>
+      <h2>Transponer acordes</h2>
+      <button class="btn" id="btn-cerrar-trans">Cerrar</button>
+    </header>
+    <div id="trans-cuerpo">
+      <label for="f-trans">Pega o escribe los acordes. Vale una linea suelta o una hoja entera.</label>
+      <textarea id="f-trans" spellcheck="false" placeholder="Am  C  D  C&#10;&#10;       G          Em&#10;Hola que tal, amigo mio"></textarea>
+      <div id="trans-mando">
+        <div id="trans-ctrl">
+          <button id="btn-trans-baja" title="Medio tono abajo" aria-label="Medio tono abajo">&#9837;</button>
+          <button id="btn-trans-cero" title="Volver al tono original">0</button>
+          <button id="btn-trans-sube" title="Medio tono arriba" aria-label="Medio tono arriba">&#9839;</button>
+        </div>
+        <span id="trans-paso" role="status" aria-live="polite"></span>
+        <button class="btn" id="btn-trans-copiar">Copiar</button>
+      </div>
+      <pre id="trans-salida" aria-live="polite"></pre>
+    </div>
   </div>
 </div>
 
@@ -1556,15 +1614,22 @@ function tonoBase() {
   return (actual.acordes && actual.acordes[0]) || '';
 }
 
-function usarBemoles() {
-  const m = RE_NOTA.exec(tonoBase());
+// La regla, suelta: con este tono de partida y estos semitonos, se escribe
+// con bemoles o con sostenidos. La usan la cancion abierta y el
+// transpositor, asi que vive aqui una sola vez (regla §2.5).
+function bemolesPara(tono, n) {
+  const m = RE_NOTA.exec(acordeOrdenado((tono || '').trim()));
   if (!m || !(m[1] in GRADO)) return false;
   const desvio = m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0;
-  let grado = (((GRADO[m[1]] + desvio + semis) % 12) + 12) % 12;
+  let grado = (((GRADO[m[1]] + desvio + n) % 12) + 12) % 12;
   // Un tono menor se escribe con la armadura de su relativo mayor, tres
   // semitonos por encima: Do menor lleva Sib y Mib, no La# y Re#.
   if (/^m(?!aj)/.test(m[3] || '')) grado = (grado + 3) % 12;
   return CON_BEMOLES.has(grado);
+}
+
+function usarBemoles() {
+  return bemolesPara(tonoBase(), semis);
 }
 
 function pintarTono() {
@@ -4004,6 +4069,117 @@ $('#f-lote-genero').onchange = async (e) => {
 };
 $('#lote').onclick = (e) => { if (e.target.id === 'lote') cerrarLote(); };
 
+// ======================================================================
+//  TRANSPOSITOR SUELTO
+//  Pegas unos acordes -- o una hoja entera -- y los subes o bajas de medio
+//  en medio, sin que tengan que estar guardados como cancion.
+//
+//  No repite logica: usa `transponer`, `acordeOrdenado` y la misma regla de
+//  bemoles que la cancion abierta. Las lineas de letra no se tocan, y las de
+//  acordes conservan su columna: si al transponer un acorde se alarga
+//  (`C` -> `C#`) solo empuja al siguiente cuando se tocarian.
+// ======================================================================
+let transPaso = 0;
+
+function transponerTexto(texto, n) {
+  const bemoles = bemolesPara(primerAcordeDe(texto), n);
+  const lineas = (texto || '').split(/\r?\n/);
+
+  return lineas.map((linea) => {
+    if (!esLineaDeAcordes(linea)) return linea;      // la letra no se toca
+    let salida = '';
+    for (const m of linea.matchAll(/\S+/g)) {
+      const col = Math.max(m.index, salida.length + (salida ? 1 : 0));
+      salida += ' '.repeat(col - salida.length) + transponer(m[0], n, bemoles);
+    }
+    return salida;
+  }).join('\n');
+}
+
+function primerAcordeDe(texto) {
+  for (const linea of (texto || '').split(/\r?\n/)) {
+    if (!esLineaDeAcordes(linea)) continue;
+    for (const m of linea.matchAll(/\S+/g)) if (esAcorde(m[0])) return m[0];
+  }
+  return '';
+}
+
+function pintarTranspositor() {
+  const texto = $('#f-trans').value;
+  const salida = transponerTexto(texto, transPaso);
+
+  $('#btn-trans-cero').textContent = transPaso > 0 ? '+' + transPaso : String(transPaso);
+  $('#btn-trans-cero').classList.toggle('movido', transPaso !== 0);
+
+  const de = primerAcordeDe(texto);
+  const a = de ? transponer(acordeOrdenado(de), transPaso, bemolesPara(de, transPaso)) : '';
+  $('#trans-paso').textContent = !de
+    ? 'Escribe algo arriba.'
+    : transPaso === 0
+      ? 'Tono original (' + acordeOrdenado(de) + ').'
+      : 'De ' + acordeOrdenado(de) + ' a ' + a + ', '
+        + Math.abs(transPaso) + (Math.abs(transPaso) === 1 ? ' semitono ' : ' semitonos ')
+        + (transPaso > 0 ? 'arriba.' : 'abajo.');
+
+  // Se pinta con createElement, nunca con innerHTML: el texto es del usuario.
+  const caja = $('#trans-salida');
+  caja.textContent = '';
+  for (const linea of salida.split('\n')) {
+    const fila = document.createElement('div');
+    if (esLineaDeAcordes(linea)) {
+      let col = 0;
+      for (const m of linea.matchAll(/\S+/g)) {
+        if (m.index > col) fila.appendChild(document.createTextNode(' '.repeat(m.index - col)));
+        const tok = document.createElement('span');
+        tok.className = 'acl';
+        tok.textContent = m[0];
+        fila.appendChild(tok);
+        col = m.index + m[0].length;
+      }
+    } else {
+      fila.textContent = linea;
+    }
+    caja.appendChild(fila);
+  }
+}
+
+function moverTranspositor(n) {
+  transPaso = n === 0 ? 0 : (((transPaso + n) % 12) + 12) % 12;
+  if (transPaso > 6) transPaso -= 12;    // -2 antes que +10: es el mismo tono
+  pintarTranspositor();
+}
+
+function abrirTranspositor() {
+  $('#transpositor').classList.add('abierto');
+  pintarTranspositor();
+  $('#f-trans').focus();
+}
+const cerrarTranspositor = () => $('#transpositor').classList.remove('abierto');
+
+async function copiarTranspuesto() {
+  const texto = transponerTexto($('#f-trans').value, transPaso);
+  const boton = $('#btn-trans-copiar');
+  try {
+    await navigator.clipboard.writeText(texto);
+    boton.textContent = 'Copiado';
+  } catch (e) {
+    // Sin permiso del portapapeles queda el camino de toda la vida.
+    $('#trans-salida').focus();
+    getSelection().selectAllChildren($('#trans-salida'));
+    boton.textContent = 'Seleccionado';
+  }
+  setTimeout(() => { boton.textContent = 'Copiar'; }, 1500);
+}
+
+$('#btn-trans').onclick = abrirTranspositor;
+$('#btn-cerrar-trans').onclick = cerrarTranspositor;
+$('#f-trans').oninput = pintarTranspositor;
+$('#btn-trans-baja').onclick = () => moverTranspositor(-1);
+$('#btn-trans-sube').onclick = () => moverTranspositor(1);
+$('#btn-trans-cero').onclick = () => moverTranspositor(0);
+$('#btn-trans-copiar').onclick = copiarTranspuesto;
+$('#transpositor').onclick = (e) => { if (e.target.id === 'transpositor') cerrarTranspositor(); };
+
 $('#btn-copia').onclick = abrirCopia;
 $('#btn-cerrar-copia').onclick = cerrarCopia;
 $('#btn-bajar-copia').onclick = descargarCopia;
@@ -4027,7 +4203,8 @@ document.onkeydown = (e) => {
   const escribiendo = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
 
   if (e.key === 'Escape') {
-    if ($('#borrado').classList.contains('abierto')) cerrarBorrado();
+    if ($('#transpositor').classList.contains('abierto')) cerrarTranspositor();
+    else if ($('#borrado').classList.contains('abierto')) cerrarBorrado();
     else if ($('#copia').classList.contains('abierto')) cerrarCopia();
     else if ($('#lote').classList.contains('abierto')) cerrarLote();
     else if ($('#grupos').classList.contains('abierto')) cerrarGrupos();
