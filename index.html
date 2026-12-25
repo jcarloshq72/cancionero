@@ -323,7 +323,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
   max-width:52rem;column-count:2;column-gap:20px;
   column-rule:1px solid var(--borde);
 }
-.seccion{margin-bottom:20px}
+.seccion{margin-bottom:15px}
 .seccion h3{
   margin:0 0 6px;font-size:.66em;letter-spacing:.13em;text-transform:uppercase;
   color:var(--acento);font-weight:700;
@@ -333,14 +333,25 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
    su silaba, y a la vez una cancion sin encabezados (que es una unica seccion
    larguisima) puede repartirse entre columnas en lugar de amontonarse toda en
    una y dejar la otra vacia. */
-.linea{margin-bottom:2px;break-inside:avoid}
+.linea{
+  margin-bottom:1px;break-inside:avoid;
+  /* line-height:0 mata el APOYO (strut) de la caja de linea. Dentro solo hay
+     .seg, y .ac y .tx declaran el suyo, asi que la altura la ponen ellos y
+     nadie mas. Sin esto una linea de solo acordes medie 27px para un acorde
+     de 16: once pixeles de aire por cada intro. La letra suelta no se ve
+     afectada, .linea.letra declara el suyo y gana por especificidad. */
+  line-height:0;
+}
 /* La estrofa entera viaja junta: un acorde y su silaba no pueden acabar en
    columnas distintas. */
 .estrofa{break-inside:avoid}
-.linea.hueco{height:.8em}
+/* El renglon en blanco entre estrofas. Se aprieta MENOS que las lineas
+   (§: el usuario pidio compactar "manteniendo el espacio entre parrafos"),
+   asi que en proporcion la estrofa se separa igual o algo mas que antes. */
+.linea.hueco{height:.7em}
 .seg{display:inline-block;vertical-align:bottom;white-space:pre}
 .ac{
-  display:block;line-height:1.3;min-height:1.3em;color:var(--acento);
+  display:block;line-height:1.15;min-height:1.15em;color:var(--acento);
   font-family:var(--mono);font-weight:600;font-size:.78em;
   /* El acorde NO ensancha la caja de su silaba: se apoya encima, como en el
      documento, y la letra fluye igual que un parrafo normal. Sin esto, una
@@ -348,10 +359,13 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
      del verso. Los choques los resuelve separarAcordes(). */
   width:0;overflow:visible;
 }
-.tx{display:block;line-height:1.45;min-height:1.45em}
+/* line-height y min-height van SIEMPRE iguales: si el min-height se queda
+   corto, un segmento con acorde y sin letra debajo mide menos que sus
+   vecinos y el acorde se cae a la altura de la letra (§5.3). */
+.tx{display:block;line-height:1.3;min-height:1.3em}
 .linea.solo-acordes .ac{width:auto;padding-right:1.1em}
 .linea.solo-acordes .tx{min-height:0}
-.linea.letra{line-height:1.5;white-space:pre-wrap}
+.linea.letra{line-height:1.35;white-space:pre-wrap}
 /* Negritas de la letra: en Word marcan donde cae el acento de la silaba. */
 .tx b,.linea.letra b{font-weight:700}
 
@@ -369,10 +383,10 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
    `width:0` y aqui dejaria los acordes sin ancho (§9.17). */
 #clasico{
   display:none;margin:0 auto;padding:16px 10px;max-width:62rem;
-  font:var(--tam)/1.5 var(--mono);
+  font:var(--tam)/1.35 var(--mono);
   white-space:pre;overflow-x:auto;color:var(--texto);
 }
-#clasico div:empty{height:.75em}
+#clasico div:empty{height:.65em}
 /* El acorde se distingue por COLOR, no por peso -- como en lacuerda, donde
    son enlaces. Con `font-weight:600` el navegador tiene que INVENTARSE el
    semibold (las monoespaciadas del sistema traen normal y negrita, no
