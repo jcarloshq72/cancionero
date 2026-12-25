@@ -421,12 +421,17 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
    sea el mismo. Cada trozo puede traer ademas su propia fuente y tamano. */
 #fuente{
   display:none;margin:0;padding:18px 22px;
-  background:#fbfaf7;color:#1a1a1a;
+  /* El FONDO NORMAL de la app, no un papel crema aparte: lo pidio el usuario
+     ("no le pongas ese fondo medio manteca"). Con el fondo siguiendo al tema,
+     un color negro del Word seria invisible en el oscuro, asi que el color de
+     cada trozo se comprueba antes de aplicarlo (ver `legible` en
+     pintarOriginal) y el que no se lea cae a var(--texto). */
+  color:var(--texto);
   font:calc(var(--tam) * .82)/1.35 Calibri,"Segoe UI",system-ui,sans-serif;
   white-space:pre;overflow-x:auto;
 }
 #fuente.cols-2{
-  column-count:2;column-gap:30px;column-rule:1px solid #e2ddd2;overflow-x:visible;
+  column-count:2;column-gap:30px;column-rule:1px solid var(--borde);overflow-x:visible;
 }
 .orig-linea{min-height:1.35em;break-inside:avoid}
 .orig-bloque{break-inside:avoid}
@@ -435,11 +440,17 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .orig-linea:empty{min-height:.65em}
 .orig-aviso{
   white-space:normal;margin:-6px 0 14px;padding:8px 10px;border-radius:6px;
-  background:#efece4;color:#5a5449;font:400 12px/1.45 var(--sans);
+  background:var(--panel);color:var(--suave);font:400 12px/1.45 var(--sans);
   max-width:60ch;
 }
 #app.fuente #cifrado{display:none}
 #app.fuente #fuente{display:block}
+/* La cancion siguiente, cuando va en Original: mismo aire que la hoja. */
+.prox-fuente{
+  color:var(--texto);
+  font:calc(var(--tam) * .82)/1.35 Calibri,"Segoe UI",system-ui,sans-serif;
+  white-space:pre;overflow-x:auto;
+}
 
 /* --- Lienzo: la cancion y, si sobra sitio, la siguiente al lado -------- */
 #lienzo{display:flex;align-items:flex-start}
@@ -456,6 +467,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
     font-size:var(--tam);
   }
   .prox-cifrado.cols-2{column-count:2;column-gap:22px}
+  .prox-fuente.cols-2{column-count:2;column-gap:22px;column-rule:1px solid var(--borde)}
   /* En concentracion tambien se ven las dos: fue peticion expresa. */
 }
 #siguiente h4{
@@ -2503,20 +2515,44 @@ function caracteresDeLinea(runs) {
   return chars;
 }
 
-function pintarOriginal() {
-  const caja = $('#fuente');
+// Contraste de un color del documento contra el fondo de la app. 4,5:1 es el
+// minimo de texto normal; por debajo no se usa el color del Word.
+function legible(hex) {
+  const canal = (v) => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+  const luz = (r, g, b) => 0.2126 * canal(r / 255) + 0.7152 * canal(g / 255) + 0.0722 * canal(b / 255);
+  const f = (getComputedStyle(document.documentElement)
+    .getPropertyValue('--fondo') || '#ffffff').trim();
+  const m = /^#?([0-9A-Fa-f]{6})$/.exec(f);
+  const n = parseInt(m ? m[1] : 'ffffff', 16);
+  const a = luz((n >> 16) & 255, (n >> 8) & 255, n & 255);
+  const k = parseInt(hex.slice(1), 16);
+  const b = luz((k >> 16) & 255, (k >> 8) & 255, k & 255);
+  const [alto, bajo] = a > b ? [a, b] : [b, a];
+  return (alto + 0.05) / (bajo + 0.05) >= 4.5;
+}
+
+// Pinta el documento tal cual. Recibe la cancion y el destino porque la usan
+// DOS sitios: la hoja (`#fuente`) y la cancion siguiente de al lado (§9.17).
+// No se duplica (regla §2.5).
+function pintarOriginal(cancion, caja, clase) {
+  cancion = cancion || actual;
+  caja = caja || $('#fuente');
+  // `clase` se conserva: esta funcion reescribe className para poner cols-N,
+  // y sin esto se llevaba por delante la clase del panel de al lado. No se
+  // llama `base`: ese nombre ya lo usa el cuerpo dominante, mas abajo.
+  clase = clase ? clase + ' ' : '';
   caja.textContent = '';
 
   // Canciones importadas antes de que se guardara el formato: queda el texto.
-  if (!actual.original || !actual.original.length) {
+  if (!cancion.original || !cancion.original.length) {
     const aviso = document.createElement('div');
     aviso.className = 'orig-aviso';
     aviso.textContent = 'Esta cancion se importo antes de que se guardara el formato del '
       + 'documento. Se ve el texto, sin colores ni negritas; vuelve a importarla para tenerlos.';
-    caja.className = '';
+    caja.className = clase.trim();
     const cuerpo = document.createElement('div');
     cuerpo.textContent = quitarSangriaComun(
-      actual.contenido.split(/\r?\n/).map((l) => expandirTabs(l, 4))
+      cancion.contenido.split(/\r?\n/).map((l) => expandirTabs(l, 4))
     ).join('\n');
     caja.append(aviso, cuerpo);
     return;
@@ -2524,9 +2560,9 @@ function pintarOriginal() {
 
   // Formato antiguo: array de renglones. Nuevo: cada renglon en {r: [...]}.
   // Mismo reparto en columnas que el documento.
-  caja.className = 'cols-' + entre(parseInt(actual.columnas, 10), 1, MAX_COLUMNAS, 2);
+  caja.className = clase + 'cols-' + entre(parseInt(cancion.columnas, 10), 1, MAX_COLUMNAS, 2);
 
-  const crudas = actual.original
+  const crudas = cancion.original
     .map((x) => (Array.isArray(x) ? x : (x && x.r) || []))
     .map(caracteresDeLinea);
 
@@ -2590,7 +2626,12 @@ function pintarOriginal() {
       if (cs[i].b) trozo.style.fontWeight = '700';
       // Todo esto viene de la base, que es compartida: se vuelve a validar
       // antes de meterlo en un style.
-      if (cs[i].c && /^#[0-9A-Fa-f]{6}$/.test(cs[i].c)) trozo.style.color = cs[i].c;
+      // Y el color solo se aplica SI SE LEE sobre el fondo que hay ahora: sin
+      // el papel crema de antes, la tinta negra del Word desaparecia en el
+      // tema oscuro. El que no llega se queda en el color de leer.
+      if (cs[i].c && /^#[0-9A-Fa-f]{6}$/.test(cs[i].c) && legible(cs[i].c)) {
+        trozo.style.color = cs[i].c;
+      }
       if (cs[i].f && /^[\w .-]{1,40}$/.test(cs[i].f)) {
         trozo.style.fontFamily = '"' + cs[i].f + '", Calibri, "Segoe UI", sans-serif';
       }
@@ -2686,6 +2727,8 @@ function aplicarFuente(aMano) {
   const puesta = !!actual && !!pref.fuente && (hay || !!aMano);
   app.classList.toggle('fuente', puesta);
   $('#btn-fuente').classList.toggle('activo', puesta);
+  // La de al lado sigue a la hoja: hay que repintarla al cambiar de vista.
+  if (actual) pintarSiguiente();
 }
 
 function abrir(id) {
@@ -2768,8 +2811,17 @@ function pintarSiguiente() {
   // Se reparte en columnas igual que la de al lado, en vez de quedar como
   // una sola tira larguisima.
   const cuerpo = document.createElement('div');
-  cuerpo.className = 'prox-cifrado cols-' + entre(parseInt(prox.columnas, 10), 1, MAX_COLUMNAS, 2);
-  pintarCifrado(parsear(prox.contenido || ''), cuerpo, 0);
+  // La de al lado se ve COMO LA DE LA IZQUIERDA, no en otra vista: lo pidio
+  // el usuario ("que ya todos esten asi, el que sigue a continuacion"). Si la
+  // siguiente no tiene `original` cae al cifrado, en silencio y por lo mismo
+  // que la hoja (§9.8): un aviso ahi seria ruido.
+  if (app.classList.contains('fuente') && prox.original && prox.original.length) {
+    pintarOriginal(prox, cuerpo, 'prox-fuente');
+  } else {
+    cuerpo.className = 'prox-cifrado cols-'
+      + entre(parseInt(prox.columnas, 10), 1, MAX_COLUMNAS, 2);
+    pintarCifrado(parsear(prox.contenido || ''), cuerpo, 0);
+  }
 
   caja.append(cabecera, cuerpo);
   caja.classList.add('hay');
