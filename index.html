@@ -2312,11 +2312,31 @@ function filtradas() {
   return canciones.filter((c) => palabras.every((p) => (c.busqueda || '').includes(p)));
 }
 
+// En la lista, el PRIMER termino del nombre (el genero: lo que va antes del
+// primer guion) se abrevia a sus iniciales: "Huayno B - Alaxpacha - Tres
+// Rosas" -> "HB - Alaxpacha - Tres Rosas". Lo pidio el usuario para que en la
+// columna quepa lo que de verdad busca, que es la cancion.
+//
+// Solo se abrevia AL PINTAR. El titulo guardado no se toca -- es suyo (§9.9),
+// es lo que se ve en la hoja y lo que busca `busqueda`, asi que escribir
+// "huayno" la sigue encontrando. El nombre entero sigue estando en el
+// `title`, que es lo que sale al posar el raton.
+function abreviarGenero(titulo) {
+  const t = String(titulo || '');
+  const corte = t.indexOf('-');
+  if (corte <= 0) return t;
+  const primero = t.slice(0, corte).trim();
+  // Ya corto (o una sola letra con un guion detras): no hay nada que abreviar.
+  if (primero.length <= 2) return t;
+  const siglas = primero.split(/\s+/).map((p) => p[0]).join('').toUpperCase();
+  return siglas + ' - ' + t.slice(corte + 1).trim();
+}
+
 function itemDeCancion(c) {
   const item = document.createElement('div');
   item.className = 'item' + (actual && actual.id === c.id ? ' activa' : '');
   const t = document.createElement('b');
-  t.textContent = c.titulo;
+  t.textContent = abreviarGenero(c.titulo);
   item.appendChild(t);
   if (c.artista) {
     const a = document.createElement('span');
