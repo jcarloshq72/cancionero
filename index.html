@@ -351,7 +351,12 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .linea.hueco{height:.7em}
 .seg{display:inline-block;vertical-align:bottom;white-space:pre}
 .ac{
-  display:block;line-height:1.15;min-height:1.15em;color:var(--acento);
+  display:block;line-height:1.15;min-height:1.15em;
+  /* NEGRO, no el color de acento: el usuario los escribe asi en su Word
+     ("los acordes son en negrita y color negro"). Va por var(--texto) y no
+     por un negro escrito a mano, o en el tema oscuro serian invisibles
+     (§5.6): ahi "negro" es el color de leer, que alli es claro. */
+  color:var(--texto);
   /* Como en el Word: la MISMA fuente de la letra, en NEGRITA de verdad y casi
      del mismo tamano. Nada de monoespaciada ni de letra pequena -- el usuario
      ya le dio la forma correcta en su documento (§9.32). */
