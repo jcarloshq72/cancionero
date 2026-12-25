@@ -1111,7 +1111,7 @@ const CORCHETES_RE = () => /\[([^\[\]]+)\]/g;
 const _ALT_FUERA_DE_SITIO = new RegExp(
   '^(' + _RAIZ + ')((?:' + _ATOMO + ')*)([#b\u266f\u266d])((?:' + _ATOMO + ')*)$');
 
-function acordeOrdenado(tok) {
+function acordeSuelto(tok) {
   if (!tok) return tok;
   const m = _ALT_FUERA_DE_SITIO.exec(tok);
   if (!m) return tok;
@@ -1123,7 +1123,27 @@ function acordeOrdenado(tok) {
   return ACORDE_RE.test(puesto) ? puesto : tok;
 }
 
-const esAcorde = (t) => !!t && (ACORDE_RE.test(t) || ACORDE_RE.test(acordeOrdenado(t)));
+const esAcordeSuelto = (t) => !!t && (ACORDE_RE.test(t) || ACORDE_RE.test(acordeSuelto(t)));
+
+// Acordes encadenados con guion: "B7-Em". El usuario los escribe asi como
+// guia suya, dos cambios seguidos sobre la misma silaba.
+//
+// El guion es ADEMAS sufijo de menor: "C-" es Cm y "C-7" es Cm7. Esos se
+// quedan como estan sin ninguna excepcion escrita a mano, porque al partir
+// no dan dos acordes ("" y "7" no lo son) y la regla es que TODAS las partes
+// tienen que serlo.
+function partesEncadenadas(tok) {
+  if (!tok || tok.indexOf('-') < 0) return null;
+  const partes = tok.split('-');
+  return (partes.length > 1 && partes.every(esAcordeSuelto)) ? partes : null;
+}
+
+function acordeOrdenado(tok) {
+  const partes = partesEncadenadas(tok);
+  return partes ? partes.map(acordeSuelto).join('-') : acordeSuelto(tok);
+}
+
+const esAcorde = (t) => !!t && (esAcordeSuelto(t) || !!partesEncadenadas(t));
 
 // Deja el texto con los acordes BIEN ESCRITOS: "Fm#" pasa a "F#m".
 // Reordenar es una permutacion de los mismos caracteres, asi que el acorde
@@ -1157,7 +1177,14 @@ function expandirTabs(linea, ancho) {
 function esLineaDeAcordes(linea) {
   const tokens = linea.split(/\s+/).filter((t) => t && !MARCA_RE.test(t));
   if (!tokens.length || !tokens.every(esAcorde)) return false;
-  if (tokens.some((t) => !AMBIGUOS.has(t.toLowerCase()))) return true;
+  // Un encadenado es ambiguo solo si lo son TODAS sus partes: "mi-do" sigue
+  // siendo dudoso, "B7-Em" no.
+  const dudoso = (t) => {
+    const partes = partesEncadenadas(t);
+    return partes ? partes.every((p) => AMBIGUOS.has(p.toLowerCase()))
+                  : AMBIGUOS.has(t.toLowerCase());
+  };
+  if (tokens.some((t) => !dudoso(t))) return true;
   // Sin ningun acorde inequivoco, vale la separacion ancha entre tokens,
   // que es la firma de un cifrado colocado sobre la letra.
   return linea.trim().includes('  ');
@@ -1601,10 +1628,14 @@ function transponerNota(txt, n, bemoles) {
   return tabla[grado] + m[3];
 }
 
-// Un acorde puede llevar bajo: "C/G", "Lam7/Sol".
+// Dos niveles: acordes encadenados con guion ("B7-Em") y bajo con barra
+// ("C/G", "Lam7/Sol"). Partir por el guion no estropea "C-7": ahi la segunda
+// mitad no es una nota y transponerNota la devuelve tal cual.
 function transponer(acorde, n, bemoles) {
   if (!acorde || !n) return acorde;
-  return acorde.split('/').map((p) => transponerNota(p, n, bemoles)).join('/');
+  return acorde.split('-').map((trozo) =>
+    trozo.split('/').map((p) => transponerNota(p, n, bemoles)).join('/')
+  ).join('-');
 }
 
 function tonoBase() {
@@ -1618,7 +1649,10 @@ function tonoBase() {
 // con bemoles o con sostenidos. La usan la cancion abierta y el
 // transpositor, asi que vive aqui una sola vez (regla §2.5).
 function bemolesPara(tono, n) {
-  const m = RE_NOTA.exec(acordeOrdenado((tono || '').trim()));
+  const limpio = acordeOrdenado((tono || '').trim());
+  // De un encadenado manda el primero: "B7-Em" esta en Si.
+  const partes = partesEncadenadas(limpio);
+  const m = RE_NOTA.exec(partes ? partes[0] : limpio);
   if (!m || !(m[1] in GRADO)) return false;
   const desvio = m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0;
   let grado = (((GRADO[m[1]] + desvio + n) % 12) + 12) % 12;
