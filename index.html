@@ -308,9 +308,11 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 #titulo-hoja.cols-2{max-width:52rem}
 #titulo-hoja:empty{display:none}
 #titulo-hoja:not(:empty) + #cifrado{padding-top:8px}
-/* En la vista Original no: ahi el titulo viene dentro del propio documento
-   (§9.8) y se veria dos veces. */
-#app.fuente #titulo-hoja{display:none}
+/* En Original tambien se ve, como en la cancion de al lado: lo pidio el
+   usuario ("agrega a la primera cancion que se muestre el nombre del archivo
+   como en el 2do"). Solo se esconde si el DOCUMENTO ya lo trae dentro
+   (§9.8), y de eso se encarga `titulo-dentro`, que pone pintarOriginal. */
+#app.fuente.titulo-dentro #titulo-hoja{display:none}
 #cifrado{
   padding:20px 10px;font-size:var(--tam);max-width:62rem;margin-inline:auto;
   /* Que la ultima linea no quede bajo la barra del gesto de inicio. */
@@ -488,7 +490,11 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 #flechas{
   position:sticky;top:calc(50vh - 34px);height:0;z-index:8;display:none;
 }
-#app.viendo #flechas{display:block}
+/* En PC NO se dibujan: lo pidio el usuario ("quitale esos botones para el
+   siguiente o retro en el modo web para pc"). Ahi ya estan la lista, la
+   cancion siguiente al lado y las flechas <- -> del teclado, que siguen
+   funcionando. En movil no hay nada de eso y se quedan. */
+#app.viendo #flechas{display:none}
 /* OJO: esta clase NO puede llamarse .flecha. Las flechitas que pliegan los
    generos en la lista ya usan ese nombre, y con un estilo global heredaban
    estas burbujas de 38x68 encima del menu. */
@@ -503,6 +509,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 #btn-anterior{left:-42px}
 #btn-siguiente{right:-42px}
 @media (max-width:760px){
+  #app.viendo #flechas{display:block}
   #app.viendo #principal{padding:0 34px}
   .nav-flecha{width:28px;height:52px;font-size:22px;opacity:.9}
   #btn-anterior{left:-31px}
@@ -2550,6 +2557,7 @@ function pintarOriginal(cancion, caja, clase) {
     aviso.textContent = 'Esta cancion se importo antes de que se guardara el formato del '
       + 'documento. Se ve el texto, sin colores ni negritas; vuelve a importarla para tenerlos.';
     caja.className = clase.trim();
+    if (caja === $('#fuente')) app.classList.remove('titulo-dentro');
     const cuerpo = document.createElement('div');
     cuerpo.textContent = quitarSangriaComun(
       cancion.contenido.split(/\r?\n/).map((l) => expandirTabs(l, 4))
@@ -2578,6 +2586,20 @@ function pintarOriginal(cancion, caja, clase) {
   const textos = lineas.map((cs) => cs.map((c) => c.ch).join(''));
   const recortados = quitarSangriaComun(textos);
   lineas.forEach((cs, i) => cs.splice(0, textos[i].length - recortados[i].length));
+
+  // ¿El documento trae ya el nombre dentro? Si lo trae, el encabezado de la
+  // hoja sobra y se veria dos veces (§9.8); si no lo trae -que es el caso de
+  // las importadas en lote, donde el nombre es el del archivo (§9.9)- hay que
+  // enseñarlo. Se compara normalizado y solo contra los primeros renglones:
+  // el titulo del documento, cuando esta, esta arriba.
+  if (caja === $('#fuente')) {
+    const suyo = normalizar(cancion.titulo || '').trim();
+    const dentro = suyo.length >= 6 && textos.slice(0, 4).some((t) => {
+      const l = normalizar(t).trim();
+      return l.length >= 6 && (l === suyo || l.indexOf(suyo) >= 0 || suyo.indexOf(l) >= 0);
+    });
+    app.classList.toggle('titulo-dentro', dentro);
+  }
 
   // Un TITULO dentro del documento -el de una segunda cancion, por ejemplo-
   // no puede quedarse colgando al final de una columna. Se reconoce por el
