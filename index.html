@@ -308,11 +308,9 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 #titulo-hoja.cols-2{max-width:52rem}
 #titulo-hoja:empty{display:none}
 #titulo-hoja:not(:empty) + #cifrado{padding-top:8px}
-/* En Original tambien se ve, como en la cancion de al lado: lo pidio el
-   usuario ("agrega a la primera cancion que se muestre el nombre del archivo
-   como en el 2do"). Solo se esconde si el DOCUMENTO ya lo trae dentro
-   (§9.8), y de eso se encarga `titulo-dentro`, que pone pintarOriginal. */
-#app.fuente.titulo-dentro #titulo-hoja{display:none}
+/* En Original tambien se ve, y SIEMPRE: el encabezado que traia el documento
+   se quita al pintarlo (ver pintarOriginal), asi que no hay duplicado que
+   evitar. Lo pidio el usuario: "que muestre solo el nombre del archivo". */
 #cifrado{
   padding:20px 10px;font-size:var(--tam);max-width:62rem;margin-inline:auto;
   /* Que la ultima linea no quede bajo la barra del gesto de inicio. */
@@ -378,38 +376,6 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .linea.letra{line-height:1.35;white-space:pre-wrap}
 /* Negritas de la letra: en Word marcan donde cae el acento de la silaba. */
 .tx b,.linea.letra b{font-weight:700}
-
-/* --- Cifrado clasico ---------------------------------------------------
-   El formato de las hojas de acordes de siempre, el de lacuerda.net: fuente
-   MONOESPACIADA y dos renglones independientes. Ahi no hay que emparejar
-   acorde con silaba -- un caracter es una columna, asi que la columna ES la
-   alineacion y lo que esta guardado es exactamente lo que se ve.
-
-   A cambio, una linea larga no se reajusta: se desplaza a lo ancho. Por eso
-   NO sustituye a la vista normal, que si se adapta al movil (§5.3); es una
-   tercera vista y el usuario elige con que lee.
-
-   La clase del acorde es `.acl`, NO `.ac`: esa ya la usa la vista normal con
-   `width:0` y aqui dejaria los acordes sin ancho (§9.17). */
-#clasico{
-  display:none;margin:0 auto;padding:16px 10px;max-width:62rem;
-  font:var(--tam)/1.35 var(--mono);
-  white-space:pre;overflow-x:auto;color:var(--texto);
-}
-#clasico div:empty{height:.65em}
-/* El acorde se distingue por COLOR, no por peso -- como en lacuerda, donde
-   son enlaces. Con `font-weight:600` el navegador tiene que INVENTARSE el
-   semibold (las monoespaciadas del sistema traen normal y negrita, no
-   semibold) y al engordar el glifo lo ensancha: medido, 1,9 px de desvio al
-   tercer acorde de la linea. En monoespaciada eso es justo lo que no puede
-   pasar. La negrita de la silaba acentuada (§9.10) SI se queda: esa es una
-   negrita de verdad, y medida no mueve nada -- 0,03 px en toda la linea. */
-#clasico .acl{color:var(--acento)}
-#clasico b{font-weight:700}
-#app.clasico #cifrado{display:none}
-#app.clasico #clasico{display:block}
-/* La vista Original manda sobre las otras dos mientras este puesta. */
-#app.fuente #clasico{display:none}
 
 /* --- Vista fuente ------------------------------------------------------
    El texto EXACTO que trajo el documento: sin interpretar acordes, sin
@@ -857,7 +823,6 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
       <div id="acciones">
         <button class="btn" id="btn-columnas" data-corto="1 col" title="Columnas en las que se reparte la cancion">1 col</button>
         <button class="btn" id="btn-fuente" data-corto="Orig" title="Ver el texto tal cual vino del documento, sin interpretar acordes">Original</button>
-        <button class="btn" id="btn-clasico" data-corto="Clas" title="Hoja clasica: monoespaciada, el acorde justo encima de su silaba">Clasico</button>
         <button class="btn" id="btn-menos" data-corto="A&minus;" title="Letra mas pequena">A&minus;</button>
         <button class="btn" id="btn-mas" data-corto="A+" title="Letra mas grande">A+</button>
         <button class="btn" id="btn-foco" data-corto="Foco" title="Modo concentracion">Concentracion</button>
@@ -915,7 +880,6 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
           </div>
           <h2 id="titulo-hoja"></h2>
           <div id="cifrado"></div>
-          <pre id="clasico"></pre>
           <pre id="fuente"></pre>
         </div>
         <aside id="siguiente"></aside>
@@ -1098,10 +1062,11 @@ const LISTA_MIN = 170, LISTA_MAX = 560, LISTA_POR_DEFECTO = 268;
 const pref = {
   tam: entre(+leer1('tam', 18), 12, 40, 18),
   vel: entre(+leer1('vel', 16), VEL_MIN, VEL_MAX, 16),
-  clasico: leer1('clasico', '0') === '1' ? 1 : 0,
   // La vista Original es la que se abre por defecto: lo pidio el usuario.
   // Por eso el valor que falta es 1 y no 0, al reves que el resto.
   fuente: leer1('fuente', '1') === '1' ? 1 : 0,
+  // 'auto' | '1' | '2'. En auto lo decide ajustarAPantalla().
+  cols: ['auto', '1', '2'].indexOf(leer1('cols', 'auto')) >= 0 ? leer1('cols', 'auto') : 'auto',
   lista: entre(+leer1('lista', LISTA_POR_DEFECTO), LISTA_MIN, LISTA_MAX, LISTA_POR_DEFECTO),
 };
 document.documentElement.style.setProperty('--tam', pref.tam + 'px');
@@ -1735,7 +1700,6 @@ function cambiarTono(n) {
   guardar1('tono:' + actual.id, semis);
   pintarTono();
   pintarCifrado(actual.estructura, $('#cifrado'), semis);
-  aplicarVista();
 }
 
 // ======================================================================
@@ -2494,7 +2458,6 @@ function refrescarAbierta(datos) {
   pintarCapo();
   aplicarColumnas();
   pintarCifrado(actual.estructura, $('#cifrado'), semis);
-  aplicarVista();
   pintarOriginal();
   pintarNavegacion();
   pintarSiguiente();
@@ -2557,7 +2520,6 @@ function pintarOriginal(cancion, caja, clase) {
     aviso.textContent = 'Esta cancion se importo antes de que se guardara el formato del '
       + 'documento. Se ve el texto, sin colores ni negritas; vuelve a importarla para tenerlos.';
     caja.className = clase.trim();
-    if (caja === $('#fuente')) app.classList.remove('titulo-dentro');
     const cuerpo = document.createElement('div');
     cuerpo.textContent = quitarSangriaComun(
       cancion.contenido.split(/\r?\n/).map((l) => expandirTabs(l, 4))
@@ -2587,20 +2549,6 @@ function pintarOriginal(cancion, caja, clase) {
   const recortados = quitarSangriaComun(textos);
   lineas.forEach((cs, i) => cs.splice(0, textos[i].length - recortados[i].length));
 
-  // ¿El documento trae ya el nombre dentro? Si lo trae, el encabezado de la
-  // hoja sobra y se veria dos veces (§9.8); si no lo trae -que es el caso de
-  // las importadas en lote, donde el nombre es el del archivo (§9.9)- hay que
-  // enseñarlo. Se compara normalizado y solo contra los primeros renglones:
-  // el titulo del documento, cuando esta, esta arriba.
-  if (caja === $('#fuente')) {
-    const suyo = normalizar(cancion.titulo || '').trim();
-    const dentro = suyo.length >= 6 && textos.slice(0, 4).some((t) => {
-      const l = normalizar(t).trim();
-      return l.length >= 6 && (l === suyo || l.indexOf(suyo) >= 0 || suyo.indexOf(l) >= 0);
-    });
-    app.classList.toggle('titulo-dentro', dentro);
-  }
-
   // Un TITULO dentro del documento -el de una segunda cancion, por ejemplo-
   // no puede quedarse colgando al final de una columna. Se reconoce por el
   // cuerpo de letra: bastante mayor que el DOMINANTE del documento (la moda,
@@ -2620,6 +2568,26 @@ function pintarOriginal(cancion, caja, clase) {
     // Corto: un parrafo largo en cuerpo grande no es un titulo, es la cancion.
     return ss.length > 0 && ss.length <= 60 && Math.min(...ss) >= base * 1.25;
   };
+
+  // EL ENCABEZADO DEL DOCUMENTO SE QUITA. El usuario lo pidio mirando un
+  // "YURI ORTUNO" enorme encima de la hoja: *"quites el titulo grande... que
+  // muestre solo el nombre del archivo"*. Se van los renglones de arriba
+  // mientras sean titulo (cuerpo grande) o digan lo mismo que el nombre de la
+  // cancion; en cuanto aparece contenido de verdad, se para.
+  // Solo los de ARRIBA: un titulo en mitad del documento es la siguiente
+  // cancion y ese se queda (es el caso de §9.8, el que salta de columna).
+  const suyo = normalizar(cancion.titulo || '').trim();
+  let desde = 0;
+  while (desde < lineas.length) {
+    const cs = lineas[desde];
+    const t = normalizar(cs.map((c) => c.ch).join('')).trim();
+    const esElNombre = t.length >= 6 && suyo.length >= 6
+      && (t === suyo || t.indexOf(suyo) >= 0 || suyo.indexOf(t) >= 0);
+    if (!t || esTitulo(cs) || esElNombre) desde++;
+    else break;
+  }
+  // Si TODO era titulo, no se quita nada: mas vale verlo que una hoja vacia.
+  if (desde < lineas.length) lineas.splice(0, desde);
 
   let grupo = null;
   let pegar = 0;   // renglones que al titulo le quedan por arrastrar consigo
@@ -2674,64 +2642,7 @@ function alternarFuente() {
   // habria pasado nada en pantalla: un boton muerto.
   pref.fuente = app.classList.contains('fuente') ? 0 : 1;
   guardar1('fuente', pref.fuente);
-  if (pref.fuente) { pref.clasico = 0; guardar1('clasico', 0); aplicarVista(); }
   aplicarFuente(true);
-}
-
-// --- Hoja clasica (el formato de lacuerda.net) -------------------------
-// Se pinta desde el TEXTO, no desde la estructura: aqui no hay segmentos ni
-// emparejamientos, solo los renglones tal cual, en monoespaciada.
-function pintarClasico(texto, n) {
-  const caja = $('#clasico');
-  caja.textContent = '';
-  const bemoles = n ? usarBemoles() : false;
-
-  // Las mismas dos normalizaciones que hace el parser, o la hoja saldria
-  // corrida respecto a la vista normal.
-  const lineas = quitarSangriaComun(
-    (texto || '').split(/\r?\n/).map((l) => expandirTabs(l, 4).replace(/\s+$/, ''))
-  );
-
-  for (const cruda of lineas) {
-    const limpia = extraerNegritas(cruda);
-    const fila = document.createElement('div');
-
-    if (esLineaDeAcordes(limpia.texto)) {
-      // Transponer puede alargar un acorde (C -> C#). Cada uno conserva su
-      // columna; solo se empuja al siguiente cuando se tocarian.
-      let col = 0;
-      for (const m of limpia.texto.matchAll(/\S+/g)) {
-        const inicio = Math.max(m.index, col ? col + 1 : 0);
-        if (inicio > col) fila.appendChild(document.createTextNode(' '.repeat(inicio - col)));
-        const tok = document.createElement('span');
-        tok.className = 'acl';
-        tok.textContent = transponer(m[0], n, bemoles);
-        fila.appendChild(tok);
-        col = inicio + tok.textContent.length;
-      }
-    } else {
-      pintarTexto(fila, limpia.texto, limpia.bold);
-    }
-    caja.appendChild(fila);
-  }
-}
-
-// Con que vista se lee es preferencia DE LECTURA, como el tamano de letra:
-// se recuerda y vale para todas las canciones. La vista Original no, que esa
-// es para comprobar una canción concreta y se apaga sola (§9.8).
-function aplicarVista() {
-  const puesta = !!pref.clasico;
-  app.classList.toggle('clasico', puesta);
-  $('#btn-clasico').classList.toggle('activo', puesta);
-  if (puesta && actual) pintarClasico(actual.contenido, semis);
-}
-
-function alternarClasico() {
-  if (!actual) return;
-  pref.clasico = pref.clasico ? 0 : 1;
-  guardar1('clasico', pref.clasico);
-  if (pref.clasico) { pref.fuente = 0; guardar1('fuente', 0); aplicarFuente(); }
-  aplicarVista();
 }
 
 function salirDeFuente() {
@@ -2750,7 +2661,7 @@ function aplicarFuente(aMano) {
   app.classList.toggle('fuente', puesta);
   $('#btn-fuente').classList.toggle('activo', puesta);
   // La de al lado sigue a la hoja: hay que repintarla al cambiar de vista.
-  if (actual) pintarSiguiente();
+  if (actual) { pintarSiguiente(); ajustarAPantalla(); }
 }
 
 function abrir(id) {
@@ -2762,6 +2673,7 @@ function abrir(id) {
   $('#nada').hidden = true;
   refrescarAbierta(datos);
   aplicarFuente();   // despues de refrescarAbierta: necesita `actual`
+  ajustarAPantalla();   // y esto el ultimo: mide lo que ya esta pintado
   $('#vista').scrollTop = 0;
   app.classList.add('viendo');
   app.classList.remove('con-lista');   // en movil, la cancion toma la pantalla
@@ -2776,9 +2688,9 @@ function cerrarCancion() {
   semis = 0;
   $('#nada').hidden = false;
   $('#titulo-hoja').textContent = '';
+  document.documentElement.style.setProperty('--tam', pref.tam + 'px');
   $('#cifrado').textContent = '';
   $('#cifrado').className = '';
-  $('#clasico').textContent = '';
   $('#fuente').textContent = '';
   $('#siguiente').textContent = '';
   $('#siguiente').classList.remove('hay');
@@ -2852,19 +2764,35 @@ function pintarSiguiente() {
 // --- Columnas ---
 // Vienen de como estaba maquetado el Word, asi que son un dato DE LA
 // CANCION (no una preferencia de lectura como el tono) y viajan en la base.
-function aplicarColumnas() {
-  const n = entre(parseInt(actual.columnas, 10), 1, MAX_COLUMNAS, 2);
-  $('#cifrado').className = 'cols-' + n;
-  $('#titulo-hoja').className = 'cols-' + n;
-  $('#btn-columnas').textContent = n + ' col';
-  $('#btn-columnas').dataset.corto = n + ' col';
+// El reparto del documento (§5.7) sigue guardado en la cancion y es lo que
+// manda cuando el usuario elige a mano. En 'auto' solo sirve de desempate:
+// lo decide ajustarAPantalla() buscando que la hoja entre en la pantalla.
+function columnasDeLaCancion() {
+  return entre(parseInt(actual && actual.columnas, 10), 1, MAX_COLUMNAS, 2);
 }
 
-async function cambiarColumnas() {
-  if (!actual || !db) return;
-  actual.columnas = ((entre(parseInt(actual.columnas, 10), 1, MAX_COLUMNAS, 2)) % MAX_COLUMNAS) + 1;
+function ponerColumnas(n) {
+  $('#cifrado').className = 'cols-' + n;
+  $('#fuente').className = ($('#fuente').className.replace(/\bcols-\d\b/, '').trim()
+    + ' cols-' + n).trim();
+  $('#titulo-hoja').className = 'cols-' + n;
+}
+
+function aplicarColumnas() {
+  const etiqueta = pref.cols === 'auto' ? 'Auto' : pref.cols + ' col';
+  $('#btn-columnas').textContent = etiqueta;
+  $('#btn-columnas').dataset.corto = etiqueta;
+  if (pref.cols !== 'auto') ponerColumnas(+pref.cols);
+}
+
+// Auto -> 1 col -> 2 col -> Auto. Es preferencia DE LECTURA (§5.5), no un
+// dato de la cancion: vale para todas y se recuerda.
+function cambiarColumnas() {
+  if (!actual) return;
+  pref.cols = pref.cols === 'auto' ? '1' : (pref.cols === '1' ? '2' : 'auto');
+  guardar1('cols', pref.cols);
   aplicarColumnas();
-  try { await db.doc('canciones/' + actual.id).update({columnas: actual.columnas}); } catch (e) {}
+  ajustarAPantalla();
 }
 
 // --- Autoscroll ---
@@ -2994,7 +2922,82 @@ function cambiarTam(delta) {
   pref.tam = entre(pref.tam + delta, 12, 40, 18);
   document.documentElement.style.setProperty('--tam', pref.tam + 'px');
   guardar1('tam', pref.tam);
+  ajustarAPantalla();
 }
+
+// --- Que la cancion entre en la pantalla de un vistazo -----------------
+// Lo pidio el usuario: "que el tamano se autoajuste para que entre en la
+// pantalla, si es necesario poner en automatico una o 2 columnas para
+// tenerlo bien a primera vista".
+//
+// NO hay que repintar nada: el cuerpo de letra es una variable CSS y el
+// reparto una clase, asi que probar una combinacion es escribir un estilo y
+// leer una altura. Por eso se puede buscar por biseccion sin que se note.
+//
+// `pref.tam` es el TECHO, no el valor: el autoajuste solo encoge. Asi A+/A-
+// siguen siendo del usuario y significan lo de siempre (el tamano al que
+// quiere leer), y una cancion corta no se infla hasta llenar la pantalla.
+const AJ_MIN = 13;
+
+// En movil no se ajusta: ahi la hoja es siempre de una columna (§5.7) y una
+// cancion entera no cabe en un telefono sin dejarla ilegible.
+function ajustarAPantalla() {
+  if (!actual || innerWidth <= 760) return;
+  const raiz = document.documentElement.style;
+  if (pref.cols !== 'auto' && pref.tam <= AJ_MIN) return;
+
+  const principal = $('#principal');
+  const disponible = $('#vista').clientHeight - 6;
+  if (disponible < 150) return;
+
+  const cabe = (cols, px) => {
+    ponerColumnas(cols);
+    raiz.setProperty('--tam', px + 'px');
+    return principal.scrollHeight <= disponible;
+  };
+  // El cuerpo MAS GRANDE que cabe con ese reparto, o 0 si no cabe ni al
+  // minimo. Se busca por biseccion: ~5 pasos en vez de 18.
+  const mayorQueCabe = (cols) => {
+    if (!cabe(cols, AJ_MIN)) return 0;
+    let bajo = AJ_MIN;
+    let alto = pref.tam;
+    while (bajo < alto) {
+      const medio = Math.ceil((bajo + alto) / 2);
+      if (cabe(cols, medio)) bajo = medio; else alto = medio - 1;
+    }
+    return bajo;
+  };
+
+  let cols;
+  let tam;
+  if (pref.cols !== 'auto') {
+    cols = +pref.cols;
+    tam = mayorQueCabe(cols) || AJ_MIN;
+  } else {
+    const una = mayorQueCabe(1);
+    const dos = mayorQueCabe(2);
+    if (una === dos) cols = columnasDeLaCancion();   // empate: manda el Word
+    else cols = una > dos ? 1 : 2;
+    tam = Math.max(una, dos) || AJ_MIN;
+    // Ni a una ni a dos columnas al minimo: se deja el reparto que menos
+    // alto ocupa y la hoja se desplaza, que es honesto.
+    if (!una && !dos) cols = 2;
+  }
+  ponerColumnas(cols);
+  raiz.setProperty('--tam', tam + 'px');
+}
+
+// Al cambiar el tamano de la ventana hay que volver a medir. Con espera: un
+// arrastre dispara el evento decenas de veces y cada ajuste son ~10 lecturas
+// de maquetado.
+let esperaAjuste = 0;
+addEventListener('resize', () => {
+  clearTimeout(esperaAjuste);
+  esperaAjuste = setTimeout(() => {
+    if (innerWidth <= 760) document.documentElement.style.setProperty('--tam', pref.tam + 'px');
+    ajustarAPantalla();
+  }, 180);
+});
 
 function alternarTema() {
   const oscuro = document.documentElement.dataset.tema !== 'oscuro';
@@ -3976,7 +3979,6 @@ $('#btn-capo-menos').onclick = () => cambiarCapo(-1);
 $('#btn-capo-mas').onclick = () => cambiarCapo(1);
 $('#btn-capo').onclick = () => cambiarCapo(0);
 $('#btn-fuente').onclick = alternarFuente;
-$('#btn-clasico').onclick = alternarClasico;
 $('#btn-anterior').onclick = () => saltar(-1);
 $('#btn-siguiente').onclick = () => saltar(1);
 $('#btn-bajar').onclick = () => cambiarTono(-1);
