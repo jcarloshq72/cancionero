@@ -355,6 +355,38 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 /* Negritas de la letra: en Word marcan donde cae el acento de la silaba. */
 .tx b,.linea.letra b{font-weight:700}
 
+/* --- Cifrado clasico ---------------------------------------------------
+   El formato de las hojas de acordes de siempre, el de lacuerda.net: fuente
+   MONOESPACIADA y dos renglones independientes. Ahi no hay que emparejar
+   acorde con silaba -- un caracter es una columna, asi que la columna ES la
+   alineacion y lo que esta guardado es exactamente lo que se ve.
+
+   A cambio, una linea larga no se reajusta: se desplaza a lo ancho. Por eso
+   NO sustituye a la vista normal, que si se adapta al movil (§5.3); es una
+   tercera vista y el usuario elige con que lee.
+
+   La clase del acorde es `.acl`, NO `.ac`: esa ya la usa la vista normal con
+   `width:0` y aqui dejaria los acordes sin ancho (§9.17). */
+#clasico{
+  display:none;margin:0 auto;padding:16px 10px;max-width:62rem;
+  font:var(--tam)/1.5 var(--mono);
+  white-space:pre;overflow-x:auto;color:var(--texto);
+}
+#clasico div:empty{height:.75em}
+/* El acorde se distingue por COLOR, no por peso -- como en lacuerda, donde
+   son enlaces. Con `font-weight:600` el navegador tiene que INVENTARSE el
+   semibold (las monoespaciadas del sistema traen normal y negrita, no
+   semibold) y al engordar el glifo lo ensancha: medido, 1,9 px de desvio al
+   tercer acorde de la linea. En monoespaciada eso es justo lo que no puede
+   pasar. La negrita de la silaba acentuada (§9.10) SI se queda: esa es una
+   negrita de verdad, y medida no mueve nada -- 0,03 px en toda la linea. */
+#clasico .acl{color:var(--acento)}
+#clasico b{font-weight:700}
+#app.clasico #cifrado{display:none}
+#app.clasico #clasico{display:block}
+/* La vista Original manda sobre las otras dos mientras este puesta. */
+#app.fuente #clasico{display:none}
+
 /* --- Vista fuente ------------------------------------------------------
    El texto EXACTO que trajo el documento: sin interpretar acordes, sin
    quitar sangrias y sin reajustar nada. Monoespaciada y con su propio
@@ -750,6 +782,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
       <div id="acciones">
         <button class="btn" id="btn-columnas" data-corto="1 col" title="Columnas en las que se reparte la cancion">1 col</button>
         <button class="btn" id="btn-fuente" data-corto="Orig" title="Ver el texto tal cual vino del documento, sin interpretar acordes">Original</button>
+        <button class="btn" id="btn-clasico" data-corto="Clas" title="Hoja clasica: monoespaciada, el acorde justo encima de su silaba">Clasico</button>
         <button class="btn" id="btn-menos" data-corto="A&minus;" title="Letra mas pequena">A&minus;</button>
         <button class="btn" id="btn-mas" data-corto="A+" title="Letra mas grande">A+</button>
         <button class="btn" id="btn-foco" data-corto="Foco" title="Modo concentracion">Concentracion</button>
@@ -806,6 +839,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
           </div>
           <h2 id="titulo-hoja"></h2>
           <div id="cifrado"></div>
+          <pre id="clasico"></pre>
           <pre id="fuente"></pre>
         </div>
         <aside id="siguiente"></aside>
@@ -965,6 +999,7 @@ const LISTA_MIN = 170, LISTA_MAX = 560, LISTA_POR_DEFECTO = 268;
 const pref = {
   tam: entre(+leer1('tam', 18), 12, 40, 18),
   vel: entre(+leer1('vel', 16), VEL_MIN, VEL_MAX, 16),
+  clasico: leer1('clasico', '0') === '1' ? 1 : 0,
   lista: entre(+leer1('lista', LISTA_POR_DEFECTO), LISTA_MIN, LISTA_MAX, LISTA_POR_DEFECTO),
 };
 document.documentElement.style.setProperty('--tam', pref.tam + 'px');
@@ -1005,7 +1040,23 @@ const ETIQUETA_MAX = 18;
 
 const CORCHETES_RE = () => /\[([^\[\]]+)\]/g;
 
-const esAcorde = (t) => !!t && ACORDE_RE.test(t);
+// Hay quien escribe la alteracion DETRAS de la calidad: "Fm#" por "F#m",
+// "Lam#" por "La#m". Aparece en los documentos del usuario y hay que
+// reconocerlo: sin esto la linea entera deja de ser de acordes, no se
+// empareja con la letra de debajo y se pinta como texto corrido.
+//
+// Solo el SOSTENIDO. Un bemol colgando es ambiguo -- "C7b" se leeria como un
+// "Cb7" que nadie quiso escribir -- mientras que una almohadilla suelta al
+// final no puede ser otra cosa que la alteracion de la raiz.
+const _ALT_COLGANDO = new RegExp('^(' + _RAIZ + ')((?:' + _ATOMO + ')+)([#\u266f])$');
+
+function acordeOrdenado(tok) {
+  const m = _ALT_COLGANDO.exec(tok || '');
+  if (!m || /[#b\u266f\u266d]/.test(m[2])) return tok;   // ya traia alteracion
+  return m[1] + m[3] + m[2];
+}
+
+const esAcorde = (t) => !!t && (ACORDE_RE.test(t) || ACORDE_RE.test(acordeOrdenado(t)));
 
 function expandirTabs(linea, ancho) {
   let salida = '';
@@ -1454,7 +1505,7 @@ const RE_NOTA = new RegExp('^(Sol|Do|Re|Mi|Fa|La|Si|[A-G])([#b♯♭]?)((?:' + _
 const CON_BEMOLES = new Set([1, 3, 5, 8, 10]);
 
 function transponerNota(txt, n, bemoles) {
-  const m = RE_NOTA.exec(txt);
+  const m = RE_NOTA.exec(acordeOrdenado(txt));
   if (!m || !(m[1] in GRADO)) return txt;
   const latino = m[1].length > 1;
   const desvio = (m[2] === '#' || m[2] === '♯') ? 1 : (m[2] === 'b' || m[2] === '♭') ? -1 : 0;
@@ -1472,7 +1523,7 @@ function transponer(acorde, n, bemoles) {
 function tonoBase() {
   if (!actual) return '';
   const escrito = (actual.tono || '').trim();
-  if (escrito && RE_NOTA.test(escrito)) return escrito;
+  if (escrito && RE_NOTA.test(acordeOrdenado(escrito))) return escrito;
   return (actual.acordes && actual.acordes[0]) || '';
 }
 
@@ -1504,6 +1555,7 @@ function cambiarTono(n) {
   guardar1('tono:' + actual.id, semis);
   pintarTono();
   pintarCifrado(actual.estructura, $('#cifrado'), semis);
+  aplicarVista();
 }
 
 // ======================================================================
@@ -2262,6 +2314,7 @@ function refrescarAbierta(datos) {
   pintarCapo();
   aplicarColumnas();
   pintarCifrado(actual.estructura, $('#cifrado'), semis);
+  aplicarVista();
   pintarOriginal();
   pintarNavegacion();
   pintarSiguiente();
@@ -2366,6 +2419,61 @@ function alternarFuente() {
   $('#btn-fuente').classList.toggle('activo', app.classList.toggle('fuente'));
 }
 
+// --- Hoja clasica (el formato de lacuerda.net) -------------------------
+// Se pinta desde el TEXTO, no desde la estructura: aqui no hay segmentos ni
+// emparejamientos, solo los renglones tal cual, en monoespaciada.
+function pintarClasico(texto, n) {
+  const caja = $('#clasico');
+  caja.textContent = '';
+  const bemoles = n ? usarBemoles() : false;
+
+  // Las mismas dos normalizaciones que hace el parser, o la hoja saldria
+  // corrida respecto a la vista normal.
+  const lineas = quitarSangriaComun(
+    (texto || '').split(/\r?\n/).map((l) => expandirTabs(l, 4).replace(/\s+$/, ''))
+  );
+
+  for (const cruda of lineas) {
+    const limpia = extraerNegritas(cruda);
+    const fila = document.createElement('div');
+
+    if (esLineaDeAcordes(limpia.texto)) {
+      // Transponer puede alargar un acorde (C -> C#). Cada uno conserva su
+      // columna; solo se empuja al siguiente cuando se tocarian.
+      let col = 0;
+      for (const m of limpia.texto.matchAll(/\S+/g)) {
+        const inicio = Math.max(m.index, col ? col + 1 : 0);
+        if (inicio > col) fila.appendChild(document.createTextNode(' '.repeat(inicio - col)));
+        const tok = document.createElement('span');
+        tok.className = 'acl';
+        tok.textContent = transponer(m[0], n, bemoles);
+        fila.appendChild(tok);
+        col = inicio + tok.textContent.length;
+      }
+    } else {
+      pintarTexto(fila, limpia.texto, limpia.bold);
+    }
+    caja.appendChild(fila);
+  }
+}
+
+// Con que vista se lee es preferencia DE LECTURA, como el tamano de letra:
+// se recuerda y vale para todas las canciones. La vista Original no, que esa
+// es para comprobar una canción concreta y se apaga sola (§9.8).
+function aplicarVista() {
+  const puesta = !!pref.clasico;
+  app.classList.toggle('clasico', puesta);
+  $('#btn-clasico').classList.toggle('activo', puesta);
+  if (puesta && actual) pintarClasico(actual.contenido, semis);
+}
+
+function alternarClasico() {
+  if (!actual) return;
+  pref.clasico = pref.clasico ? 0 : 1;
+  guardar1('clasico', pref.clasico);
+  aplicarVista();
+}
+
 function salirDeFuente() {
   app.classList.remove('fuente');
   $('#btn-fuente').classList.remove('activo');
@@ -2396,6 +2504,7 @@ function cerrarCancion() {
   $('#titulo-hoja').textContent = '';
   $('#cifrado').textContent = '';
   $('#cifrado').className = '';
+  $('#clasico').textContent = '';
   $('#fuente').textContent = '';
   $('#siguiente').textContent = '';
   $('#siguiente').classList.remove('hay');
@@ -3572,6 +3681,7 @@ $('#btn-capo-menos').onclick = () => cambiarCapo(-1);
 $('#btn-capo-mas').onclick = () => cambiarCapo(1);
 $('#btn-capo').onclick = () => cambiarCapo(0);
 $('#btn-fuente').onclick = alternarFuente;
+$('#btn-clasico').onclick = alternarClasico;
 $('#btn-anterior').onclick = () => saltar(-1);
 $('#btn-siguiente').onclick = () => saltar(1);
 $('#btn-bajar').onclick = () => cambiarTono(-1);
